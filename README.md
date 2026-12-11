@@ -1,0 +1,87 @@
+# KetoLog
+
+A lightweight, mobile-first Progressive Web App (PWA) for personal keto diet tracking. KetoLog uses **Gemini** for multimodal food and recipe logging, **Google Health API (v4)** as its live nutrition and health database, and an optional app-governed **Google Drive** folder for long-term trends, settings backup, and recipe lookup—with **zero external database**.
+
+---
+
+## Features
+
+- **Traffic-Light Macro Dashboard:** Sticky mobile-first cards for **Calories**, **Fat**, **Protein**, and **Net Carbs** with live remaining/over indicators, moving progress labels, and color-coded thresholds (green / yellow / red).
+- **Conversational & Multimodal Logging:** Log meals with natural language, Google Search-grounded packaged food lookups, **camera/gallery photos** (Nutrition Facts labels, plates, or recipes), or **Google Drive Docs & PDFs**.
+- **Automatic Recipe Recall:** Point Settings at a Google Drive Recipes folder (including shared folders) and type phrases like *"1/4 of my pizza sauce recipe"* to match and calculate portions automatically.
+- **Exact Keto Net Carbs in Google Health:** Computes `Net Carbs = max(0, Total Carbs − Fiber − Sugar Alcohols)` and preserves sugar alcohols cleanly via a hidden `[SA:Xg]` tag on Google Health entries.
+- **7-Day History, Filters & Favorites:** Browse, filter (`All`, `Breakfast`, `Lunch`, `Dinner`, `Snack`), edit, delete, or star meals from the last 7 days, plus a collapsible **Favorites & Quick Add** tray with manual logging.
+- **Trends & AI Insights Tab:** Automatically creates and manages `KetoLog/KetoLog History` (Google Sheet) syncing Nutrition (with permanent Net Carbs), Hydration, Weight, Body Fat %, Calories Burned, Calorie Deficit, Steps, Sleep, and Resting HR—paired with multi-line Recharts overlays (dual-axis & normalized) and **Ask Your Data** powered by Gemini.
+- **Zero-Database Cloud Backup:** Optionally backs up daily targets, favorites, and folder settings to `KetoLog/ketolog-config.json` and archives meal photos to `KetoLog/Meal Photos/` in your own Google Drive.
+
+---
+
+## Tech Stack
+
+- **Framework:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4
+- **AI:** `@google/genai` (`gemini-3.8-flash` with Structured Outputs & Google Search grounding)
+- **Charts:** Recharts
+- **Auth & Data:** Isolated encrypted HTTP-only cookies for Google Health API v4 (`googlehealth.*`) and Google Drive / Sheets APIs (`drive.readonly`, `drive.file`)
+
+---
+
+## Local Setup
+
+### 1. Install Dependencies
+```bash
+npm install
+```
+
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env.local` and fill in your credentials:
+```bash
+cp .env.example .env.local
+```
+
+| Variable | Description |
+|---|---|
+| `GEMINI_API_KEY` | API key from [Google AI Studio](https://aistudio.google.com/) |
+| `GEMINI_MODEL` | Gemini model ID (default: `gemini-3.8-flash`) |
+| `GOOGLE_CLIENT_ID` | Google Cloud OAuth 2.0 Web Client ID |
+| `GOOGLE_CLIENT_SECRET` | Google Cloud OAuth 2.0 Web Client Secret |
+| `SESSION_SECRET` | Random 32+ character secret used to AES-256-GCM encrypt session cookies |
+
+### 3. Google Cloud Console Setup (Personal Testing Mode — $0)
+1. Create a Google Cloud project and enable:
+   - **Google Health API**
+   - **Google Drive API** *(optional, for recipes, backup & insights)*
+   - **Google Sheets API** *(optional, for `KetoLog History` & Insights tab)*
+2. Configure the **OAuth consent screen** as **External** in **Testing** mode (add your Gmail under **Test users**—keeping it in Testing avoids paid CASA verification).
+3. Add scopes under **Data Access**:
+   - **Google Health:**
+     - `https://www.googleapis.com/auth/googlehealth.nutrition.readonly`
+     - `https://www.googleapis.com/auth/googlehealth.nutrition.writeonly`
+     - `https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly`
+     - `https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly`
+     - `https://www.googleapis.com/auth/googlehealth.sleep.readonly`
+   - **Google Drive / Sheets:**
+     - `https://www.googleapis.com/auth/drive.readonly`
+     - `https://www.googleapis.com/auth/drive.file`
+4. Create an **OAuth 2.0 Web Client** with:
+   - **Authorized JavaScript origin:** `http://localhost:3000` (plus your production `https://` URL)
+   - **Authorized redirect URI:** `http://localhost:3000/api/auth/callback/google` (plus `https://<your-domain>/api/auth/callback/google`)
+
+### 4. Run Locally
+```bash
+npm run dev
+```
+Open `http://localhost:3000`.
+
+---
+
+## Deploying as a Phone PWA
+
+Deploy to Vercel (or any Next.js host over HTTPS), add the 5 environment variables from `.env.example`, add your live `https://` origin and callback URL in Google Cloud Console, and tap **Install app** (Android Chrome) or **Share → Add to Home Screen** (iOS Safari).
+
+> **Note:** Google Cloud OAuth apps in **Testing** mode expire refresh tokens every 7 days. KetoLog detects `401` responses and displays a one-tap **Reconnect Google** banner.
+
+---
+
+## License
+
+See [LICENSE](./LICENSE).
