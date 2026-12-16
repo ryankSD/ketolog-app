@@ -156,9 +156,15 @@ export function toLocalDateKey(value: Date | string): string {
 
 export interface DayOption {
   key: string;
+  /** "Mon" */
   weekday: string;
+  /** "Monday" */
+  weekdayLong: string;
   dayNum: number;
-  fullLabel: string;
+  /** "Today", "Yesterday", or "Monday, Dec 7" */
+  title: string;
+  /** "Monday, December 7", for screen readers */
+  fullDate: string;
   isToday: boolean;
   isYesterday: boolean;
 }
@@ -170,24 +176,27 @@ export function getLast7DayOptions(now: Date = new Date()): DayOption[] {
   const days: DayOption[] = [];
   for (let offset = 6; offset >= 0; offset--) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
-    const key = toLocalDateKey(d);
     const isToday = offset === 0;
     const isYesterday = offset === 1;
-    const weekday = d.toLocaleDateString([], { weekday: 'short' });
-    const fullLabel = isToday
-      ? "Today's Food Log"
-      : isYesterday
-        ? "Yesterday's Food Log"
-        : d.toLocaleDateString([], {
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-          });
     days.push({
-      key,
-      weekday,
+      key: toLocalDateKey(d),
+      weekday: d.toLocaleDateString([], { weekday: 'short' }),
+      weekdayLong: d.toLocaleDateString([], { weekday: 'long' }),
       dayNum: d.getDate(),
-      fullLabel,
+      title: isToday
+        ? 'Today'
+        : isYesterday
+          ? 'Yesterday'
+          : d.toLocaleDateString([], {
+              weekday: 'long',
+              month: 'short',
+              day: 'numeric',
+            }),
+      fullDate: d.toLocaleDateString([], {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+      }),
       isToday,
       isYesterday,
     });

@@ -1,0 +1,342 @@
+/*
+ * Four levels against one limit line. Each level is drawn twice, once over
+ * empty space and once over water, and the water copy is clipped at the
+ * surface, so text changes color exactly where the water crosses it.
+ *
+ * --ratio is the amount eaten as a share of the target. At 1 the water meets
+ * the limit line.
+ */
+
+.waterline {
+  position: sticky;
+  top: calc(var(--pinned-h) - var(--waterline-h));
+  z-index: 4;
+  height: var(--waterline-h);
+  overflow: hidden;
+  background: var(--color-air);
+}
+
+.levels {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns:
+    minmax(0, 2.3fr) minmax(0, 1.25fr)
+    minmax(0, 1.05fr) minmax(0, 1.1fr);
+}
+
+.level {
+  --pad: 11px;
+  --surface: max(
+    var(--bar-h),
+    calc(100% - var(--ratio) * (100% - var(--limit-y)))
+  );
+  position: relative;
+}
+
+.level + .level::before {
+  content: "";
+  position: absolute;
+  inset: var(--bar-h) auto 0 0;
+  z-index: 3;
+  width: 2px;
+  background: var(--color-canvas);
+}
+
+.lead {
+  --pad: 20px;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+}
+
+.water {
+  background: var(--color-water);
+  color: var(--color-on-water);
+  clip-path: inset(var(--surface) 0 0 0);
+  transition:
+    clip-path 1s var(--ease-settle),
+    background-color 0.5s;
+}
+
+.lip {
+  position: absolute;
+  top: var(--surface);
+  right: 0;
+  left: 0;
+  height: 4px;
+  background: var(--color-water-lip);
+  transition: top 1s var(--ease-settle);
+}
+
+.level[data-empty] .lip {
+  opacity: 0;
+}
+
+.mark {
+  position: absolute;
+  top: var(--limit-y);
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 3px;
+  margin-top: -1px;
+  background: var(--color-ink);
+}
+
+/* A goal to reach, not a limit: green, with a dashed line */
+.goal .water {
+  background: var(--color-goal);
+}
+.goal .lip {
+  background: var(--color-goal-lip);
+}
+.goal .mark {
+  --dash: var(--color-ink);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--dash) 0 7px,
+    transparent 7px 12px
+  );
+}
+.goal[data-state="past goal"] .mark {
+  --dash: var(--color-on-water);
+}
+
+.level[data-state="over"] .water {
+  background: linear-gradient(
+    var(--color-over-crest) var(--limit-y),
+    var(--color-over) var(--limit-y)
+  );
+}
+.level[data-state="over"] .lip {
+  background: var(--color-over-lip);
+}
+.level[data-state="over"] .mark {
+  background: var(--color-on-water);
+}
+
+.label {
+  position: absolute;
+  top: calc(var(--limit-y) - 22px);
+  left: var(--pad);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.number {
+  position: absolute;
+  top: calc(var(--limit-y) + 14px);
+  left: var(--pad);
+  opacity: var(--numbers, 1);
+  white-space: nowrap;
+}
+.number b {
+  display: block;
+  font-size: var(--text-level);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.number small {
+  margin-left: 1px;
+  font-size: 0.66em;
+  letter-spacing: 0;
+}
+.number span {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--text-level-label);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.lead .number b {
+  margin-left: -4px;
+  font-size: var(--text-lead);
+  font-weight: 500;
+  line-height: 0.8;
+  letter-spacing: -0.04em;
+}
+.lead .number small {
+  margin-left: 0;
+  font-size: 0.45em;
+  letter-spacing: -0.03em;
+}
+/* Three digits before the decimal. Keeps the same height as two. */
+.lead .number[data-long] b {
+  font-size: calc(var(--text-lead) * 0.68);
+  line-height: 1.175;
+}
+.lead .number span {
+  margin-top: 13px;
+  font-size: var(--text-lead-label);
+}
+
+.eaten {
+  position: absolute;
+  bottom: 12px;
+  left: var(--pad);
+  opacity: var(--numbers, 1);
+  font-size: var(--text-level-label);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.eaten b {
+  display: block;
+  font-weight: 700;
+}
+/* Takes a second line rather than being cut off, e.g. "278.7 of 50g eaten" */
+.lead .eaten {
+  right: 8px;
+  white-space: normal;
+}
+
+/* The compact numbers, which replace the levels while the log is scrolled */
+
+.compact {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 5;
+  display: grid;
+  /* Grows past its share only when the numbers need the room */
+  grid-template-columns:
+    minmax(max-content, 1.9fr) minmax(max-content, 1fr)
+    minmax(max-content, 0.95fr) minmax(max-content, 1.25fr);
+  height: var(--compact-h);
+  background: var(--color-air);
+  box-shadow: 0 1px 0 var(--color-line);
+  opacity: 0;
+  visibility: hidden;
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 8px 6px 8px 10px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.cell + .cell {
+  border-left: 2px solid var(--color-canvas);
+}
+.cell b {
+  font-size: var(--text-compact);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.cell b small {
+  font-size: inherit;
+}
+.cell span {
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.cell::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: calc(min(var(--ratio), 1) * 100%);
+  height: 5px;
+  background: var(--bar-color, var(--color-water));
+}
+.cell.goal {
+  --bar-color: var(--color-goal);
+}
+.cell[data-state="over"] {
+  --bar-color: var(--color-on-water);
+  background: var(--color-over);
+  color: var(--color-on-water);
+}
+.cell.lead {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  padding-left: 20px;
+}
+.cell.lead b {
+  font-size: var(--text-compact-lead);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.cell.lead[data-decimal] {
+  gap: 7px;
+  padding-left: 16px;
+}
+.cell.lead[data-decimal] b small {
+  font-size: 0.5em;
+}
+.cell.lead[data-long] b {
+  font-size: calc(var(--text-compact-lead) * 0.76);
+}
+
+@media (width < 390px) {
+  .lead {
+    --pad: 16px;
+  }
+  .levels {
+    grid-template-columns:
+      minmax(0, 2.15fr) minmax(0, 1.25fr)
+      minmax(0, 1.12fr) minmax(0, 1.15fr);
+  }
+  .cell {
+    padding-right: 5px;
+    padding-left: 8px;
+  }
+  .cell.lead {
+    gap: 6px;
+    padding-left: 12px;
+  }
+  .cell.lead[data-decimal] {
+    gap: 5px;
+    padding-left: 10px;
+  }
+}
+
+@media (width >= 900px) {
+  .waterline {
+    position: relative;
+    top: auto;
+    grid-area: 1 / 1 / 4 / 2;
+    height: auto;
+  }
+  .compact {
+    display: none;
+  }
+  .level {
+    --pad: 20px;
+  }
+  .lead {
+    --pad: 32px;
+  }
+  .label {
+    font-size: var(--text-level-label);
+  }
+  .lead .number b {
+    margin-left: -10px;
+  }
+  .lead .number[data-long] b {
+    font-size: calc(var(--text-lead) * 0.62);
+    line-height: 1.29;
+  }
+  .lead .number span {
+    margin-top: 24px;
+  }
+  .eaten {
+    bottom: 24px;
+  }
+  .lead .eaten {
+    font-size: var(--text-title);
+  }
+}

@@ -120,6 +120,12 @@ export function buildNutritionLogPayload(item: ParsedFoodItem) {
   };
 }
 
+/** Reads a protobuf Duration such as "-28800s". */
+function readOffsetSeconds(offset?: string): number | undefined {
+  const match = offset?.match(/^(-?\d+)(?:\.\d+)?s$/);
+  return match ? Number(match[1]) : undefined;
+}
+
 export function mapDataPointToEntry(
   dp: GoogleHealthDataPoint
 ): NutritionLogEntry | null {
@@ -134,6 +140,9 @@ export function mapDataPointToEntry(
 
   const timestamp = normalizeTimestamp(
     log.interval?.startTime || dp.interval?.startTime
+  );
+  const utcOffsetSeconds = readOffsetSeconds(
+    log.interval?.startUtcOffset || dp.interval?.startUtcOffset
   );
   const calories = Math.round(clampNonNegative(readKcal(log.energy)));
   const totalFatGrams = clampNonNegative(readGrams(log.totalFat));
@@ -158,6 +167,7 @@ export function mapDataPointToEntry(
     foodDisplayName: displayName,
     mealType: normalizeMealType(log.mealType, timestamp),
     timestamp,
+    ...(utcOffsetSeconds !== undefined ? { utcOffsetSeconds } : {}),
     calories,
     totalFatGrams,
     proteinGrams,
@@ -296,23 +306,22 @@ export async function createNutritionLog(
   item: ParsedFoodItem
 ): Promise<NutritionLogEntry> {
   const payload = buildNutritionLogPayload(item);
-  const created = await googleHealthFetch<GoogleHealthDataPoint>(
-    NUTRITION_DATAPOINTS_PATH,
-    accessToken,
-    {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }
-  );
+  // Google documents the result as an Operation, whose own name is not the
+  // entry's. The entry, when included, is in `response`.
+  const created = await googleHealthFetch<
+    GoogleHealthDataPoint & { response?: GoogleHealthDataPoint }
+  >(NUTRITION_DATAPOINTS_PATH, accessToken, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 
-  const mapped = mapDataPointToEntry(created);
-  if (mapped) return mapped;
+  const names = [created.response?.name, created.name];
+  const name = names.find((n) => n?.includes('/dataPoints/')) ?? '';
 
-  // Fallback mapping if the API returns minimal dataPoint metadata
   return {
     ...item,
-    name: created.name || '',
-    id: (created.name || '').split('/').pop() || crypto.randomUUID(),
+    name,
+    id: name.split('/').pop() || crypto.randomUUID(),
     rawFoodDisplayName: payload.nutritionLog.foodDisplayName,
   };
 }

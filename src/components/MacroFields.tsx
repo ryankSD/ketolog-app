@@ -19,9 +19,9 @@ const FIELDS: Array<{ key: keyof MacroValues; label: string; whole?: boolean }> 
     { key: 'calories', label: 'Calories', whole: true },
     { key: 'proteinGrams', label: 'Protein (g)' },
     { key: 'totalFatGrams', label: 'Fat (g)' },
-    { key: 'totalCarbsGrams', label: 'Total Carbs (g)' },
+    { key: 'totalCarbsGrams', label: 'Total carbs (g)' },
     { key: 'dietaryFiberGrams', label: 'Fiber (g)' },
-    { key: 'sugarAlcoholsGrams', label: 'Sugar Alc (g)' },
+    { key: 'sugarAlcoholsGrams', label: 'Sugar alc (g)' },
   ];
 
 interface MacroFieldsProps {
@@ -41,7 +41,7 @@ export function MacroFields({ values, onChange, children }: MacroFieldsProps) {
 
   return (
     <>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 items-end gap-2">
         {FIELDS.map(({ key, label, whole }) => (
           <NumberField
             key={key}
@@ -53,14 +53,14 @@ export function MacroFields({ values, onChange, children }: MacroFieldsProps) {
         ))}
       </div>
 
-      <div className="rounded-lg border border-accent/20 bg-accent/5 px-3 py-2">
-        <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+      <div className="rounded-control bg-ink/5 px-3.5 py-2.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-note">
           <span className="text-ink-muted">
             {formatNumber(values.totalCarbsGrams)}g carbs −{' '}
             {formatNumber(values.dietaryFiberGrams)}g fiber −{' '}
             {formatNumber(values.sugarAlcoholsGrams)}g sugar alc
           </span>
-          <span className="shrink-0 text-sm font-bold text-accent-bright">
+          <span className="ml-auto shrink-0 text-total font-bold">
             = {formatNumber(netCarbs)}g net
           </span>
         </div>

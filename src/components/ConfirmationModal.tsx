@@ -11,6 +11,7 @@ import {
 } from '@/lib/client-utils';
 import { calculateNetCarbs } from '@/lib/nutrition';
 import {
+  MEAL_LABELS,
   MEAL_TYPES,
   type MatchedDriveFile,
   type MealType,
@@ -19,7 +20,7 @@ import {
 import { MacroFields } from './MacroFields';
 import { Button, IconButton } from './ui/button';
 import { SelectField, TextField } from './ui/field';
-import { ErrorNotice } from './ui/notice';
+import { Notice } from './ui/notice';
 import { Sheet, SheetBody, SheetFooter } from './ui/sheet';
 
 interface ConfirmationModalProps {
@@ -69,20 +70,20 @@ function toFinalItem(d: EditableDraft): ParsedFoodItem {
 }
 
 function getTitle(mode: ConfirmationModalProps['mode'], count: number): string {
-  if (mode === 'edit') return 'Edit Food Entry';
-  if (mode === 'manual') return 'Manual Food Entry';
-  return count > 1 ? `Confirm ${count} Parsed Items` : 'Confirm Parsed Entry';
+  if (mode === 'edit') return 'Edit food';
+  if (mode === 'manual') return 'Enter food by hand';
+  return count > 1 ? `Review ${count} foods` : 'Review before saving';
 }
 
 function getFavoriteLabel(saveToFavorites: boolean, exists: boolean): string {
   if (exists) {
     return saveToFavorites
-      ? 'Will update saved favorite'
-      : 'Already in Favorites (tap to update macros)';
+      ? 'Updates your saved favorite'
+      : 'Already a favorite. Tap to update it.';
   }
   return saveToFavorites
-    ? 'Saving to Favorites'
-    : 'Save to Favorites for quick re-logging';
+    ? 'Saves to favorites too'
+    : 'Save to favorites too';
 }
 
 export function ConfirmationModal({
@@ -122,18 +123,18 @@ export function ConfirmationModal({
       title={getTitle(mode, drafts.length)}
       description={
         mode === 'manual'
-          ? 'Enter nutrition details manually to save to Google Health.'
-          : 'Review or adjust macros before saving to Google Health.'
+          ? 'Saves to Google Health.'
+          : 'Check the numbers, then save to Google Health.'
       }
       onClose={onCancel}
       locked={saving}
     >
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <SheetBody className="space-y-4">
+        <SheetBody className="space-y-3">
           {matchedDriveFiles && matchedDriveFiles.length > 0 && (
-            <div className="flex items-start gap-2 rounded-xl border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-accent-ink">
-              <FileText className="mt-0.5 h-4 w-4 shrink-0 text-accent-bright" />
-              <span>
+            <div className="flex items-start gap-2.5 rounded-control bg-surface px-3.5 py-3 text-meta">
+              <FileText className="h-5 w-5 shrink-0 text-accent" />
+              <span className="min-w-0 break-words">
                 Matched from Google Drive:{' '}
                 <strong className="font-semibold">
                   {matchedDriveFiles.map((f) => f.name).join(', ')}
@@ -142,7 +143,7 @@ export function ConfirmationModal({
             </div>
           )}
 
-          {error && <ErrorNotice>{error}</ErrorNotice>}
+          {error && <Notice>{error}</Notice>}
 
           {drafts.map((item) => {
             const isFavorite = favoriteKeys.has(
@@ -151,12 +152,12 @@ export function ConfirmationModal({
             return (
               <div
                 key={item.draftId}
-                className="space-y-3 rounded-xl border border-line bg-surface/70 p-3.5"
+                className="space-y-3.5 rounded-panel bg-surface p-3.5"
               >
                 <div className="flex items-end gap-1">
                   <div className="min-w-0 flex-1">
                     <TextField
-                      label="Food Name"
+                      label="Food name"
                       type="text"
                       required
                       value={item.foodDisplayName}
@@ -173,14 +174,14 @@ export function ConfirmationModal({
                       aria-label={`Remove ${item.foodDisplayName || 'item'}`}
                       onClick={() => removeDraft(item.draftId)}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 />
                     </IconButton>
                   )}
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-[2fr_3fr]">
                   <SelectField
-                    label="Meal Type"
+                    label="Meal"
                     value={item.mealType}
                     onChange={(e) =>
                       updateDraft(item.draftId, {
@@ -190,12 +191,12 @@ export function ConfirmationModal({
                   >
                     {MEAL_TYPES.map((m) => (
                       <option key={m} value={m}>
-                        {m}
+                        {MEAL_LABELS[m]}
                       </option>
                     ))}
                   </SelectField>
                   <TextField
-                    label="Date & Time"
+                    label="Date and time"
                     type="datetime-local"
                     required
                     value={item.localDateTime}
@@ -212,9 +213,9 @@ export function ConfirmationModal({
                   onChange={(patch) => updateDraft(item.draftId, patch)}
                 >
                   {item.sugarAlcoholsGrams > 0 && (
-                    <p className="mt-1 text-caption text-ink-subtle">
+                    <p className="mt-1 text-caption text-ink-muted">
                       Saved with{' '}
-                      <code className="font-mono text-ink-muted">
+                      <code>
                         [SA:{formatNumber(item.sugarAlcoholsGrams)}g]
                       </code>{' '}
                       tag in Google Health (hidden in your log list).
@@ -230,25 +231,19 @@ export function ConfirmationModal({
                       saveToFavorites: !item.saveToFavorites,
                     })
                   }
-                  className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-xs font-medium transition ${
-                    item.saveToFavorites
-                      ? 'border-accent/40 bg-accent/15 text-accent-ink'
-                      : 'border-line bg-canvas/70 text-ink-muted hover:border-line-strong hover:text-ink'
-                  }`}
+                  className="flex min-h-13 w-full items-center justify-between gap-3 rounded-control bg-field px-3.5 text-left text-meta font-semibold transition duration-150 active:scale-[0.98]"
                 >
-                  <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex items-center gap-2.5">
                     <Star
-                      className={`h-4 w-4 shrink-0 ${
+                      className={`h-5 w-5 shrink-0 ${
                         item.saveToFavorites
-                          ? 'fill-accent-bright text-accent-bright'
-                          : isFavorite
-                            ? 'fill-ink-subtle text-ink-subtle'
-                            : 'text-ink-subtle'
+                          ? 'fill-current text-accent'
+                          : 'text-ink-muted'
                       }`}
                     />
                     {getFavoriteLabel(item.saveToFavorites, isFavorite)}
                   </span>
-                  <span className="font-semibold">
+                  <span className="text-ink-muted">
                     {item.saveToFavorites ? 'On' : 'Off'}
                   </span>
                 </button>
@@ -264,13 +259,13 @@ export function ConfirmationModal({
           <Button type="submit" disabled={saving || drafts.length === 0}>
             {saving ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Saving...
+                <Loader2 className="animate-spin" />
+                Saving…
               </>
             ) : (
               <>
-                <Check className="h-4 w-4" />
-                {mode === 'edit' ? 'Save Changes' : 'Save to Google Health'}
+                <Check />
+                {mode === 'edit' ? 'Save changes' : 'Save'}
               </>
             )}
           </Button>

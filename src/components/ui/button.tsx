@@ -1,27 +1,25 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes } from 'react';
 
-type Variant = 'primary' | 'secondary' | 'soft' | 'danger' | 'danger-soft';
+type Variant = 'primary' | 'secondary' | 'on-surface' | 'danger' | 'danger-soft';
 type Size = 'md' | 'sm';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent font-semibold text-on-accent hover:bg-accent-bright',
-  secondary:
-    'border border-line-strong bg-canvas/70 font-medium text-ink-soft hover:bg-raised',
-  soft: 'bg-accent/15 font-semibold text-accent-ink hover:bg-accent/25',
-  danger: 'bg-danger font-semibold text-white hover:bg-danger-bright',
-  'danger-soft':
-    'border border-danger/30 bg-danger/10 font-medium text-danger-ink hover:bg-danger/20',
+  primary: 'bg-accent text-on-accent hover:bg-accent/90',
+  secondary: 'bg-surface text-ink hover:bg-line/60',
+  // secondary, for use inside a surface-colored panel
+  'on-surface': 'bg-field text-ink hover:bg-line/60',
+  danger: 'bg-over text-on-water hover:bg-over/90',
+  'danger-soft': 'bg-surface text-danger hover:bg-line/60',
 };
 
-/** md is for a screen's main actions; sm for actions inside a card */
+/** md is for a screen's main actions; sm for actions inside a section */
 const SIZES: Record<Size, string> = {
-  md: 'min-h-12 rounded-xl px-4 text-sm',
-  sm: 'min-h-11 rounded-lg px-3 text-xs',
+  md: 'min-h-13 px-4 text-body',
+  sm: 'min-h-12 px-3.5 text-meta',
 };
 
-function buttonClass(variant: Variant, size: Size, className: string): string {
-  return `inline-flex items-center justify-center gap-1.5 transition active:scale-[0.98] disabled:opacity-50 ${VARIANTS[variant]} ${SIZES[size]} ${className}`;
-}
+const BASE =
+  'inline-flex items-center justify-center gap-2 rounded-control font-semibold transition duration-150 active:scale-[0.97] disabled:opacity-50';
 
 interface StyleProps {
   variant?: Variant;
@@ -38,7 +36,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={buttonClass(variant, size, className)}
+      className={`${BASE} ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
       {...props}
     />
   );
@@ -51,25 +49,27 @@ export function ButtonLink({
   className = '',
   ...props
 }: StyleProps & AnchorHTMLAttributes<HTMLAnchorElement>) {
-  return <a className={buttonClass(variant, size, className)} {...props} />;
+  return (
+    <a
+      className={`${BASE} ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      {...props}
+    />
+  );
 }
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Says what the button does, since it has no visible text */
   'aria-label': string;
-  /** compact is 40×44px, for rows where several sit side by side */
-  size?: 'md' | 'compact';
-  tone?: 'default' | 'danger' | 'active';
+  tone?: 'default' | 'danger';
 }
 
 const ICON_TONES = {
-  default: 'text-ink-muted hover:bg-raised hover:text-ink',
-  danger: 'text-ink-muted hover:bg-danger/15 hover:text-danger-bright',
-  active: 'text-accent-bright hover:bg-accent/15',
+  default: 'text-ink',
+  danger: 'text-danger',
 };
 
+/** A 48px icon button. */
 export function IconButton({
-  size = 'md',
   tone = 'default',
   className = '',
   type = 'button',
@@ -78,9 +78,7 @@ export function IconButton({
   return (
     <button
       type={type}
-      className={`inline-flex shrink-0 items-center justify-center rounded-xl transition active:scale-95 disabled:opacity-40 ${
-        size === 'md' ? 'h-12 w-12' : 'h-11 w-10'
-      } ${ICON_TONES[tone]} ${className}`}
+      className={`inline-grid h-12 w-12 shrink-0 place-items-center rounded-control transition duration-150 hover:bg-ink/8 active:scale-95 active:bg-ink/12 disabled:opacity-50 ${ICON_TONES[tone]} ${className}`}
       {...props}
     />
   );

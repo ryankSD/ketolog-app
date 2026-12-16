@@ -148,7 +148,10 @@ export function useMealComposer(
 
     const result = await api.parseFood({
       input: trimmed,
-      currentLocalTime: getLocalIsoWithOffset(),
+      // The prompt names the day being viewed, so the meal is logged to that day
+      currentLocalTime: getLocalIsoWithOffset(
+        createDateForLocalKey(foodLog.selectedDateKey)
+      ),
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       recentLogs: foodLog.entries,
       ...(preferences.recipesFolder

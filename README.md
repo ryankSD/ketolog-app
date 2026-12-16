@@ -6,12 +6,12 @@ A lightweight, mobile-first Progressive Web App (PWA) for personal keto diet tra
 
 ## Features
 
-- **Traffic-Light Macro Dashboard:** Sticky mobile-first cards for **Calories**, **Fat**, **Protein**, and **Net Carbs** with live remaining/over indicators, moving progress labels, and color-coded thresholds (green / yellow / red).
+- **Waterline:** Net carbs, calories, fat and protein as levels against one limit line, with the amount left as the big number. Going over a limit turns it red and says by how much. Protein is a goal, so passing it is fine. It shrinks to a strip of numbers while you scroll the log.
 - **Conversational & Multimodal Logging:** Log meals with natural language, Google Search-grounded packaged food lookups, **camera/gallery photos** (Nutrition Facts labels, plates, or recipes), or **Google Drive Docs & PDFs**.
 - **Automatic Recipe Recall:** Point Settings at a Google Drive Recipes folder (including shared folders) and type phrases like *"1/4 of my pizza sauce recipe"* to match and calculate portions automatically.
 - **Exact Keto Net Carbs in Google Health:** Computes `Net Carbs = max(0, Total Carbs − Fiber − Sugar Alcohols)` and preserves sugar alcohols cleanly via a hidden `[SA:Xg]` tag on Google Health entries.
-- **7-Day History, Filters & Favorites:** Browse, filter (`All`, `Breakfast`, `Lunch`, `Dinner`, `Snack`), edit, delete, or star meals from the last 7 days, plus a collapsible **Favorites & Quick Add** tray with manual logging.
-- **Trends & AI Insights Tab:** Automatically creates and manages `KetoLog/KetoLog History` (Google Sheet) syncing Nutrition (with permanent Net Carbs), Hydration, Weight, Body Fat %, Calories Burned, Calorie Deficit, Steps, Sleep, and Resting HR—paired with multi-line Recharts overlays (dual-axis & normalized) and **Ask Your Data** powered by Gemini.
+- **7-Day Log & Favorites:** See at a glance which of the last 7 days went over a limit, open a meal to see each food, and tap a food to edit, delete or favorite it. Favorites log in one tap, with Undo, and can be dragged into the order you want.
+- **Trends & AI Insights:** Automatically creates and manages `KetoLog/KetoLog History` (Google Sheet) syncing Nutrition (with permanent Net Carbs), Hydration, Weight, Body Fat %, Calories Burned, Calorie Deficit, Steps, Sleep, and Resting HR—paired with multi-line Recharts overlays (dual-axis & normalized) and **Ask Your Data** powered by Gemini.
 - **Zero-Database Cloud Backup:** Optionally backs up daily targets, favorites, and folder settings to `KetoLog/ketolog-config.json` and archives meal photos to `KetoLog/Meal Photos/` in your own Google Drive.
 
 ---
@@ -78,7 +78,7 @@ Open `http://localhost:3000`.
 
 Deploy to Vercel (or any Next.js host over HTTPS), add the 5 environment variables from `.env.example`, add your live `https://` origin and callback URL in Google Cloud Console, and tap **Install app** (Android Chrome) or **Share → Add to Home Screen** (iOS Safari).
 
-> **Note:** Google Cloud OAuth apps in **Testing** mode expire refresh tokens every 7 days. KetoLog detects `401` responses and displays a one-tap **Reconnect Google** banner.
+> **Note:** Google Cloud OAuth apps in **Testing** mode expire refresh tokens every 7 days. KetoLog detects `401` responses and shows a notice with a one-tap **Reconnect** button.
 
 ---
 

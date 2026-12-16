@@ -147,8 +147,17 @@ export function listNutritionLogs() {
   );
 }
 
+/**
+ * Saves entries and returns them in the same order. An entry's `name` is empty
+ * when Google Health did not say what it called the new entry.
+ */
 export function createNutritionLogs(items: ParsedFoodItem[]) {
-  return request('POST', '/api/health/nutrition', ignore, { items });
+  return request(
+    'POST',
+    '/api/health/nutrition',
+    (data) => readArray<NutritionLogEntry>(data.entries),
+    { items }
+  );
 }
 
 export function updateNutritionLog(name: string, item: ParsedFoodItem) {

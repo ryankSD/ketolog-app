@@ -1,5 +1,11 @@
 import type { Metadata, Viewport } from 'next';
+import { Albert_Sans } from 'next/font/google';
 import './globals.css';
+
+const albertSans = Albert_Sans({
+  subsets: ['latin'],
+  variable: '--font-albert-sans',
+});
 
 export const metadata: Metadata = {
   title: 'KetoLog — Conversational Keto Tracker',
@@ -8,7 +14,8 @@ export const metadata: Metadata = {
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
-    statusBarStyle: 'black-translucent',
+    // The top bar is pale in light mode, where translucent's white text would vanish
+    statusBarStyle: 'default',
     title: 'KetoLog',
   },
   icons: {
@@ -21,7 +28,12 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#09090b',
+  // Matches --color-air, the top bar's color
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#c8dde0' },
+    { media: '(prefers-color-scheme: dark)', color: '#17303a' },
+  ],
+  colorScheme: 'light dark',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
@@ -35,8 +47,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-dvh bg-canvas text-ink font-sans selection:bg-accent/30 selection:text-accent-ink">
+    <html lang="en" className={albertSans.variable}>
+      <body className="min-h-dvh font-sans">
         {children}
       </body>
     </html>

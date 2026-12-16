@@ -1,23 +1,28 @@
 import type { ReactNode } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { CircleAlert } from 'lucide-react';
 
-/** An error the user needs to see, with an optional dismiss button. */
-export function ErrorNotice({
+/** Something the user needs to see, with an optional button. */
+export function Notice({
+  tone = 'error',
   children,
   action,
   className = '',
 }: {
+  /** info is for expected events, such as the weekly Google reconnect */
+  tone?: 'error' | 'info';
   children: ReactNode;
   action?: ReactNode;
   className?: string;
 }) {
   return (
     <div
-      role="alert"
-      className={`flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2.5 text-xs text-danger-ink ${className}`}
+      role={tone === 'error' ? 'alert' : 'status'}
+      className={`flex items-center gap-3 rounded-control bg-surface py-1.5 pl-3.5 pr-1.5 text-meta text-ink ${className}`}
     >
-      <AlertCircle className="h-4 w-4 shrink-0 text-danger-bright" />
-      <span className="min-w-0 flex-1 break-words">{children}</span>
+      {tone === 'error' && (
+        <CircleAlert className="h-5 w-5 text-danger" aria-hidden="true" />
+      )}
+      <span className="min-w-0 flex-1 break-words py-1.5">{children}</span>
       {action}
     </div>
   );

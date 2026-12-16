@@ -1,15 +1,11 @@
 'use client';
 
 import {
-  ArrowUpRight,
-  BarChart3,
   ExternalLink,
   Loader2,
   LogIn,
-  RefreshCw,
+  RefreshCcw,
   Send,
-  SlidersHorizontal,
-  Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import {
@@ -32,7 +28,7 @@ import {
 } from '@/lib/insights';
 import type { DailyTargets, InsightMetricKey } from '@/lib/types';
 import { Button, ButtonLink } from './ui/button';
-import { ErrorNotice } from './ui/notice';
+import { Notice } from './ui/notice';
 
 interface InsightsTabProps {
   authenticated: boolean;
@@ -98,15 +94,12 @@ export function InsightsTab({
 
   if (!authenticated || !driveConnected) {
     return (
-      <section className="mx-auto max-w-2xl px-4 py-6">
-        <div className="rounded-2xl border border-line bg-surface/60 p-6 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent/15 text-accent-bright">
-            <TrendingUp className="h-6 w-6" />
-          </div>
-          <h2 className="mt-4 text-lg font-semibold text-ink">
+      <section>
+        <div className="rounded-panel bg-surface p-5">
+          <h2 className="text-title font-bold leading-tight">
             Trends &amp; AI Insights
           </h2>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-ink-muted">
+          <p className="mt-2 max-w-prose text-meta text-ink-muted">
             KetoLog automatically creates and manages a private{' '}
             <strong className="text-ink">KetoLog/KetoLog History</strong>{' '}
             Google Sheet in your Drive, syncing exact Net Carbs alongside Weight,
@@ -114,16 +107,16 @@ export function InsightsTab({
             from Google Health.
           </p>
 
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          <div className="mt-4 grid gap-2.5">
             {!authenticated && (
               <ButtonLink href={LOGIN_URLS.health}>
-                <LogIn className="h-4 w-4" />
+                <LogIn />
                 Connect Google Health
               </ButtonLink>
             )}
             {!driveConnected && (
               <ButtonLink href={LOGIN_URLS.drive}>
-                <LogIn className="h-4 w-4" />
+                <LogIn />
                 {driveExpired ? 'Reconnect Google Drive' : 'Connect Google Drive'}
               </ButtonLink>
             )}
@@ -140,16 +133,15 @@ export function InsightsTab({
       : undefined;
 
   return (
-    <section className="mx-auto max-w-2xl space-y-4 px-3 py-4 pb-12 sm:px-4">
+    <section className="space-y-3">
       {/* Sync & Sheet Status Bar */}
-      <div className="rounded-2xl border border-line/90 bg-surface/70 p-3.5">
+      <div className="rounded-panel bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-ink">
-              <BarChart3 className="h-4 w-4 text-accent-bright" />
+            <h2 className="text-total font-bold">
               KetoLog History Sync
             </h2>
-            <p className="mt-0.5 text-caption text-ink-muted">
+            <p className="mt-0.5 text-note text-ink-muted">
               {sheetExists
                 ? `${rows.length} day${rows.length === 1 ? '' : 's'} saved in KetoLog/KetoLog History`
                 : 'Tap Sync to auto-create your KetoLog History Google Sheet.'}
@@ -163,15 +155,15 @@ export function InsightsTab({
               disabled={syncing}
             >
               {syncing ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-5 w-5 animate-spin" />
               ) : (
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCcw className="h-5 w-5" />
               )}
-              {syncing ? 'Syncing...' : 'Sync 14d'}
+              {syncing ? 'Syncing…' : 'Sync 14d'}
             </Button>
 
             <Button
-              variant="secondary"
+              variant="on-surface"
               size="sm"
               onClick={() => insights.sync(30)}
               disabled={syncing}
@@ -181,42 +173,38 @@ export function InsightsTab({
 
             {spreadsheetUrl && (
               <ButtonLink
-                variant="secondary"
+                variant="on-surface"
                 size="sm"
                 href={spreadsheetUrl}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 Sheet
-                <ExternalLink className="h-3 w-3" />
+                <ExternalLink className="h-4 w-4" />
               </ButtonLink>
             )}
           </div>
         </div>
 
         {insights.syncMessage && (
-          <p className="mt-2 text-caption text-accent-ink">{insights.syncMessage}</p>
+          <p className="mt-2 text-note text-ink-muted">{insights.syncMessage}</p>
         )}
 
         {insights.error && (
-          <ErrorNotice className="mt-2.5">{insights.error}</ErrorNotice>
+          <Notice className="mt-2.5 bg-field">{insights.error}</Notice>
         )}
 
         {syncWarnings.length > 0 && (
-          <div className="mt-2.5 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-caption text-warning-ink">
+          <div className="mt-2.5 rounded-control bg-field px-3.5 py-3 text-note">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold">Partial metric notice</span>
               {insights.hasScopeGap && (
-                <a
-                  href={LOGIN_URLS.health}
-                  className="inline-flex items-center gap-1 min-h-11 rounded-lg bg-warning-bright px-3 text-caption font-semibold text-on-accent hover:bg-warning-bright"
-                >
+                <ButtonLink href={LOGIN_URLS.health} size="sm">
                   Reconnect Google Health
-                  <ArrowUpRight className="h-3 w-3" />
-                </a>
+                </ButtonLink>
               )}
             </div>
-            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-warning-ink/80">
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-ink-muted">
               {syncWarnings.slice(0, 4).map((w, i) => (
                 <li key={i}>{w}</li>
               ))}
@@ -226,18 +214,19 @@ export function InsightsTab({
       </div>
 
       {/* Interactive Multi-Line Trends Card */}
-      <div className="rounded-2xl border border-line/90 bg-surface/70 p-3.5">
+      <div className="rounded-panel bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Date Range Pills */}
-          <div className="flex items-center gap-1 rounded-xl border border-line bg-canvas p-1">
+          <div className="flex items-center gap-1 rounded-control bg-field p-0.5">
             {RANGE_OPTIONS.map((opt) => (
               <button
                 key={opt}
                 type="button"
+                aria-pressed={rangeDays === opt}
                 onClick={() => insights.setRangeDays(opt)}
-                className={`min-h-11 min-w-11 rounded-lg px-2 text-caption font-semibold transition ${
+                className={`min-h-12 min-w-12 rounded-control px-2 text-note font-semibold transition duration-150 ${
                   rangeDays === opt
-                    ? 'bg-accent/20 text-accent-ink'
+                    ? 'bg-accent text-on-accent'
                     : 'text-ink-muted hover:text-ink'
                 }`}
               >
@@ -253,7 +242,7 @@ export function InsightsTab({
                 key={preset.label}
                 type="button"
                 onClick={() => insights.setSelectedMetrics(preset.metrics)}
-                className="min-h-11 rounded-lg border border-line bg-canvas px-3 text-caption font-medium text-ink-soft transition hover:border-accent/40 hover:text-accent-ink"
+                className="min-h-12 rounded-control bg-field px-3.5 text-note font-semibold transition duration-150 active:scale-[0.97]"
               >
                 {preset.label}
               </button>
@@ -262,15 +251,15 @@ export function InsightsTab({
         </div>
 
         {/* Scale & Smoothing Toggles */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-caption text-ink-muted">
-          <div className="flex items-center gap-3">
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-note text-ink-muted">
+          <div className="flex flex-wrap items-center gap-x-4">
+            <label className="inline-flex min-h-12 cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={isNormalized}
                 disabled={insights.mustNormalize}
                 onChange={(e) => insights.setManualNormalize(e.target.checked)}
-                className="h-5 w-5 accent-accent"
+                className="h-5 w-5 shrink-0"
               />
               <span>
                 Normalize (0–100%)
@@ -278,18 +267,17 @@ export function InsightsTab({
               </span>
             </label>
 
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+            <label className="inline-flex min-h-12 cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={showRollingAvg}
                 onChange={(e) => insights.setShowRollingAvg(e.target.checked)}
-                className="h-5 w-5 accent-accent"
+                className="h-5 w-5 shrink-0"
               />
               <span>7d Trend Avg</span>
             </label>
           </div>
-          <span className="inline-flex items-center gap-1 text-caption text-ink-subtle">
-            <SlidersHorizontal className="h-3 w-3" />
+          <span className="text-note text-ink-muted">
             {selectedMetrics.length} overlaid
           </span>
         </div>
@@ -297,18 +285,18 @@ export function InsightsTab({
         {/* Chart Area */}
         <div className="mt-3 h-64 w-full">
           {insights.loading && rows.length === 0 ? (
-            <div className="flex h-full items-center justify-center text-xs text-ink-muted">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin text-accent-bright" />
-              Loading history from Google Sheets...
+            <div className="flex h-full items-center justify-center text-meta text-ink-muted">
+              <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+              Loading history from Google Sheets…
             </div>
           ) : chartData.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 text-center">
-              <p className="text-sm font-medium text-ink-soft">
+            <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+              <p className="text-body font-semibold">
                 No trend data yet
               </p>
-              <p className="mt-1 text-xs text-ink-subtle">
-                Click <strong className="text-ink-soft">Sync 14d</strong> or{' '}
-                <strong className="text-ink-soft">30d Backfill</strong> above to
+              <p className="mt-1 text-meta text-ink-muted">
+                Tap <strong className="text-ink">Sync 14d</strong> or{' '}
+                <strong className="text-ink">30d Backfill</strong> above to
                 pull your nutrition &amp; health stats into KetoLog History.
               </p>
             </div>
@@ -325,7 +313,7 @@ export function InsightsTab({
                 />
                 <XAxis
                   dataKey="shortDate"
-                  tick={{ fill: 'var(--color-ink-subtle)', fontSize: 12 }}
+                  tick={{ fill: 'var(--color-ink-muted)', fontSize: 13 }}
                   axisLine={{ stroke: 'var(--color-line)' }}
                   tickLine={false}
                   minTickGap={18}
@@ -335,9 +323,9 @@ export function InsightsTab({
                   domain={isNormalized ? [0, 100] : ['auto', 'auto']}
                   tick={{
                     fill: isNormalized
-                      ? 'var(--color-ink-subtle)'
+                      ? 'var(--color-ink-muted)'
                       : leftMetric?.color || 'var(--color-ink-muted)',
-                    fontSize: 12,
+                    fontSize: 13,
                   }}
                   axisLine={false}
                   tickLine={false}
@@ -348,7 +336,7 @@ export function InsightsTab({
                     yAxisId="right"
                     orientation="right"
                     domain={['auto', 'auto']}
-                    tick={{ fill: rightMetric.color, fontSize: 12 }}
+                    tick={{ fill: rightMetric.color, fontSize: 13 }}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -360,10 +348,10 @@ export function InsightsTab({
                     const pt = payload[0]?.payload as ChartPoint | undefined;
                     if (!pt) return null;
                     return (
-                      <div className="rounded-xl border border-line-strong bg-canvas/95 px-3 py-2 text-xs shadow-xl">
+                      <div className="rounded-control border border-line bg-sheet px-3 py-2 text-caption shadow-pop">
                         <p className="mb-1 font-semibold text-ink">
                           {pt.shortDate}{' '}
-                          <span className="font-normal text-ink-subtle">
+                          <span className="font-normal text-ink-muted">
                             ({pt.date})
                           </span>
                         </p>
@@ -466,7 +454,7 @@ export function InsightsTab({
         </div>
 
         {/* Toggleable Metric Chips */}
-        <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line/80 pt-3">
+        <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3.5">
           {METRIC_CATALOG.map((m) => {
             const active = selectedMetrics.includes(m.key);
             const hasData = insights.availableMetrics.has(m.key);
@@ -474,19 +462,20 @@ export function InsightsTab({
               <button
                 key={m.key}
                 type="button"
+                aria-pressed={active}
                 onClick={() => insights.toggleMetric(m.key)}
-                className={`inline-flex items-center min-h-11 gap-1.5 rounded-full border px-3 text-caption font-medium transition active:scale-[0.97] ${
+                className={`inline-flex min-h-12 items-center gap-2 rounded-control border-[1.5px] px-3.5 text-note font-semibold transition duration-150 active:scale-[0.97] ${
                   active
-                    ? 'border-line-strong bg-raised text-ink'
+                    ? 'border-accent bg-field text-ink'
                     : hasData
-                      ? 'border-line bg-canvas/70 text-ink-muted hover:border-line-strong hover:text-ink'
-                      : 'border-line/50 bg-canvas/40 text-ink-subtle hover:text-ink-muted'
+                      ? 'border-transparent bg-field text-ink'
+                      : 'border-transparent text-ink-muted'
                 }`}
               >
                 <span
                   className="h-2 w-2 rounded-full"
                   style={{
-                    backgroundColor: active || hasData ? m.color : 'var(--color-line-strong)',
+                    backgroundColor: active || hasData ? m.color : 'var(--color-line)',
                   }}
                 />
                 {m.label}
@@ -497,27 +486,22 @@ export function InsightsTab({
       </div>
 
       {/* Natural Language Insights: Ask Your Data */}
-      <div className="rounded-2xl border border-line/90 bg-surface/70 p-3.5">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-accent-bright" />
-          <h3 className="text-sm font-semibold text-ink">
-            Ask Your Data
-          </h3>
-        </div>
-        <p className="mt-0.5 text-caption text-ink-muted">
+      <div className="rounded-panel bg-surface p-4">
+        <h2 className="text-total font-bold">Ask your data</h2>
+        <p className="mt-0.5 text-note text-ink-muted">
           Ask Gemini about patterns across your synced nutrition, weight, sleep,
           activity, and Google Sheet notes.
         </p>
 
         {/* Starter Question Chips */}
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap gap-2">
           {STARTER_QUESTIONS.map((q) => (
             <button
               key={q}
               type="button"
               disabled={asking || rows.length === 0}
               onClick={() => insights.ask(q)}
-              className="min-h-11 rounded-xl border border-line bg-canvas/80 px-3 py-1.5 text-left text-caption text-ink-soft transition hover:border-accent/40 hover:text-accent-ink disabled:opacity-40"
+              className="min-h-12 rounded-control bg-field px-3.5 py-2 text-left text-note transition duration-150 active:scale-[0.98] disabled:opacity-50"
             >
               {q}
             </button>
@@ -530,31 +514,32 @@ export function InsightsTab({
             e.preventDefault();
             void insights.ask();
           }}
-          className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-canvas p-1.5 pl-3 focus-within:border-accent/60"
+          className="mt-3 flex items-center gap-2 rounded-panel border-[1.5px] border-line bg-field p-0.75 pl-3.5 focus-within:border-accent"
         >
           <input
             type="text"
             value={insights.question}
             onChange={(e) => insights.setQuestion(e.target.value)}
             disabled={asking || rows.length === 0}
+            aria-label="Question about your trends"
             placeholder={
               rows.length === 0
-                ? 'Sync Health Data first to ask questions...'
-                : 'Ask anything about your trends...'
+                ? 'Sync first to ask questions'
+                : 'Ask about your trends'
             }
-            className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-ink placeholder:text-ink-subtle focus:outline-none disabled:opacity-50"
+            className="min-h-12 min-w-0 flex-1 bg-transparent text-control outline-none disabled:opacity-60"
           />
           <button
             type="submit"
             disabled={asking || rows.length === 0 || !insights.question.trim()}
             aria-label="Ask Gemini about your trends"
-            className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-accent px-3 text-xs font-semibold text-on-accent transition hover:bg-accent-bright disabled:bg-raised disabled:text-ink-subtle"
+            className="inline-flex min-h-12 items-center gap-2 rounded-tile bg-accent px-3.5 text-meta font-semibold text-on-accent transition duration-150 active:scale-95 disabled:opacity-50"
           >
             {asking ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-accent-bright" />
+              <Loader2 className="h-5 w-5 animate-spin" />
             ) : (
               <>
-                <Send className="h-3 w-3" />
+                <Send className="h-4 w-4" />
                 Ask
               </>
             )}
@@ -562,32 +547,32 @@ export function InsightsTab({
         </form>
 
         {asking && (
-          <div className="mt-2.5 overflow-hidden rounded-lg border border-accent/30 bg-accent/10">
-            <div className="h-1 w-full overflow-hidden bg-accent/15">
-              <div className="animate-progress-slide h-full w-1/3 rounded-full bg-accent-bright" />
+          <div className="mt-2.5 overflow-hidden rounded-control bg-field">
+            <div className="h-1 w-full overflow-hidden">
+              <div className="animate-progress-slide h-full w-1/3 rounded-full bg-accent" />
             </div>
-            <p className="px-3 py-1.5 text-caption text-accent-ink">
+            <p className="px-3.5 py-2.5 text-meta">
               Analyzing {visibleRows.length || rows.length} days of synced
-              metrics with Gemini...
+              metrics with Gemini…
             </p>
           </div>
         )}
 
         {insights.askError && (
-          <ErrorNotice className="mt-2.5">{insights.askError}</ErrorNotice>
+          <Notice className="mt-2.5 bg-field">{insights.askError}</Notice>
         )}
 
         {askResult && !asking && (
-          <div className="mt-3 space-y-2.5 rounded-xl border border-accent/20 bg-canvas/90 p-3.5">
-            <p className="whitespace-pre-line text-xs leading-relaxed text-ink">
+          <div className="mt-3 space-y-3 rounded-control bg-field p-3.5">
+            <p className="max-w-prose whitespace-pre-line text-meta leading-relaxed">
               {askResult.answer}
             </p>
 
             {askResult.keyFindings.length > 0 && (
-              <ul className="space-y-1 border-t border-line/80 pt-2.5 text-xs text-ink-soft">
+              <ul className="max-w-prose space-y-1.5 border-t border-line pt-3 text-meta">
                 {askResult.keyFindings.map((finding, idx) => (
                   <li key={idx} className="flex items-start gap-2">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-bright" />
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
                     <span>{finding}</span>
                   </li>
                 ))}
@@ -596,17 +581,17 @@ export function InsightsTab({
 
             {askResult.suggestedOverlay &&
               askResult.suggestedOverlay.metrics.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/80 pt-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
                   <span className="text-caption text-ink-muted">
                     Suggested view: {askResult.suggestedOverlay.reason}
                   </span>
                   <Button
-                    variant="soft"
+                    variant="on-surface"
                     size="sm"
                     onClick={insights.applySuggestedOverlay}
                   >
-                    <TrendingUp className="h-3 w-3" />
-                    Overlay on Chart
+                    <TrendingUp className="h-5 w-5" />
+                    Show on chart
                   </Button>
                 </div>
               )}

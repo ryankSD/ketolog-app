@@ -3,51 +3,115 @@
 /*
  * KetoLog's look, defined once. Components use these names (bg-surface,
  * text-ink-muted, text-caption), never raw palette colors or pixel sizes.
+ *
+ * Each color has a light and a dark value and follows the phone's setting.
+ * Tailwind's own colors and text sizes are switched off, so only the names
+ * below exist.
  */
 @theme {
-  /* Backgrounds, from furthest back to closest */
-  --color-canvas: #09090b;
-  --color-surface: #18181b;
-  --color-raised: #27272a;
+  --color-*: initial;
+  --text-*: initial;
+  --breakpoint-*: initial;
 
-  /* Borders */
-  --color-line: #27272a;
-  --color-line-strong: #3f3f46;
+  /* Wider than the smallest phones; wide is the two-column laptop layout */
+  --breakpoint-phone: 390px;
+  --breakpoint-sm: 640px;
+  --breakpoint-wide: 900px;
 
-  /* Text. ink-subtle is the dimmest allowed: 4.5:1 or better on surface */
-  --color-ink: #f4f4f5;
-  --color-ink-soft: #d4d4d8;
-  --color-ink-muted: #a1a1aa;
-  --color-ink-subtle: #8b8b95;
+  --font-sans: var(--font-albert-sans), system-ui, sans-serif;
 
-  /* Actions and selection. Fills use accent; icons, bright; text, ink */
-  --color-accent: #00a6f4;
-  --color-accent-bright: #00bcff;
-  --color-accent-ink: #9fe0ff;
-  --color-on-accent: #09090b;
+  /* Backgrounds */
+  --color-canvas: light-dark(#f6faf9, #0b171c);
+  --color-surface: light-dark(#e8f1f1, #12252d);
+  --color-field: light-dark(#ffffff, #17303a);
+  --color-sheet: light-dark(#f6faf9, #10212a);
+  --color-scrim: rgb(0 0 0 / 0.45);
 
-  --color-danger: #ff2056;
-  --color-danger-bright: #ff637e;
-  --color-danger-ink: #ffc2c9;
+  --color-line: light-dark(#c3d6d8, #28434e);
 
-  --color-warning: #fe9a00;
-  --color-warning-bright: #ffb900;
-  --color-warning-ink: #fee685;
+  --color-ink: light-dark(#0f2b37, #e4f0f2);
+  --color-ink-muted: light-dark(#47636d, #94b0b8);
 
-  /* Macro status: on track, close to the limit, over it */
-  --color-good: #05df72;
-  --color-caution: #fdc700;
-  --color-over: #ff6467;
+  /* Actions, selection and focus */
+  --color-accent: light-dark(#1d5b76, #7cc3dd);
+  --color-on-accent: light-dark(#ffffff, #0b171c);
 
-  --color-meal-dinner: #c4b4ff;
+  /* Errors, deleting, and the over-limit mark. A text color, not a fill */
+  --color-danger: light-dark(#b23723, #ff8f78);
 
-  /* Smallest text in the app */
-  --text-caption: 0.75rem;
-  --text-caption--line-height: 1rem;
+  /* The waterline: empty space, the levels, and the bright edge on top */
+  --color-air: light-dark(#c8dde0, #17303a);
+  --color-water: light-dark(#1d5b76, #2a6f8c);
+  --color-water-lip: light-dark(#5a9cb5, #6fbcda);
+  --color-goal: light-dark(#2e6f63, #2e7567);
+  --color-goal-lip: light-dark(#6bae9f, #74c4b3);
+  --color-over: light-dark(#b23723, #b23e29);
+  --color-over-crest: light-dark(#c74a34, #c24832);
+  --color-over-lip: light-dark(#e58d7b, #f0937f);
+  --color-on-water: #ffffff;
 
+  /* Insights chart lines, one per metric */
+  --color-metric-weight: light-dark(#0b79ad, #38bdf8);
+  --color-metric-body-fat: light-dark(#7a5bd6, #a78bfa);
+  --color-metric-net-carbs: light-dark(#c2570c, #fb923c);
+  --color-metric-calories-in: light-dark(#c72d7d, #f472b6);
+  --color-metric-burned: light-dark(#0d8560, #34d399);
+  --color-metric-deficit: light-dark(#0f857a, #2dd4bf);
+  --color-metric-fat: light-dark(#94700a, #facc15);
+  --color-metric-protein: light-dark(#2f6fd0, #60a5fa);
+  --color-metric-hydration: light-dark(#0a8196, #22d3ee);
+  --color-metric-steps: light-dark(#9a47d6, #c084fc);
+  --color-metric-sleep: light-dark(#5a62d8, #818cf8);
+  --color-metric-resting-hr: light-dark(#cf3650, #fb7185);
+
+  /* Type. Nothing in the app is smaller than caption (13px) */
+  --text-caption: 0.8125rem;
+  --text-note: 0.875rem;
+  --text-meta: 0.9375rem;
+  --text-control: 1rem;
+  --text-body: 1.0625rem;
+  --text-total: 1.125rem;
+  --text-date: 1.1875rem;
+  --text-title: 1.25rem;
+  --text-heading: 1.375rem;
+  --text-figure: 1.625rem;
+
+  --radius-control: 14px;
+  --radius-tile: 15px;
+  --radius-panel: 20px;
+  --radius-sheet: 24px;
+
+  --shadow-pinned: 0 8px 20px light-dark(rgb(15 43 55 / 0.12), rgb(0 0 0 / 0.45));
+  --shadow-dock: 0 -8px 24px light-dark(rgb(15 43 55 / 0.12), rgb(0 0 0 / 0.45));
+  --shadow-pop: 0 12px 32px light-dark(rgb(15 43 55 / 0.22), rgb(0 0 0 / 0.6));
+
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-pop: pop 0.22s var(--ease-settle);
+  --animate-rise: rise 0.34s var(--ease-settle);
+  --animate-unfold: unfold 0.35s var(--ease-settle);
   --animate-progress-slide: progress-slide 1.5s cubic-bezier(0.4, 0, 0.2, 1)
     infinite;
 
+  @keyframes pop {
+    from {
+      transform: scale(0.92);
+    }
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(60px);
+    }
+  }
+  @keyframes unfold {
+    from {
+      clip-path: inset(0 0 100% 0);
+      transform: translateY(-10px);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
   @keyframes progress-slide {
     0% {
       transform: translateX(-100%);
@@ -58,15 +122,63 @@
   }
 }
 
+/*
+ * Log screen measurements, shared by everything that stays pinned while the
+ * log scrolls: the top bar, the compact numbers, and the dates.
+ */
+:root {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+
+  --bar-h: calc(var(--safe-t) + 48px);
+  --compact-h: 64px;
+  --pinned-h: calc(var(--bar-h) + var(--compact-h));
+  /* About a third of the screen */
+  --waterline-h: calc(var(--safe-t) + clamp(272px, round(33dvh, 1px), 330px));
+  /* Where the limit line sits */
+  --limit-y: calc(var(--bar-h) + 24px);
+  /* Kept up to date by use-dock-height.ts as the bottom area grows */
+  --dock-h: 138px;
+
+  /* Numbers on the levels */
+  --text-level: 1.5625rem;
+  --text-level-label: 0.9375rem;
+  --text-lead: 5.5rem;
+  --text-lead-label: 1.0625rem;
+  --text-compact: 1.25rem;
+  --text-compact-lead: 2.375rem;
+}
+
+@media (width < 390px) {
+  :root {
+    --text-level-label: 0.90625rem;
+    --text-lead: 5rem;
+    --text-lead-label: 0.90625rem;
+    --text-compact-lead: 2.0625rem;
+  }
+}
+
+@media (width >= 900px) {
+  :root {
+    --bar-h: 64px;
+    --limit-y: 150px;
+    --text-level: 2.375rem;
+    --text-level-label: 1.0625rem;
+    --text-lead: clamp(7.5rem, 14.8vw, 11.875rem);
+    --text-lead-label: clamp(1.1875rem, 2.2vw, 1.75rem);
+  }
+}
+
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light dark;
   }
 
   html {
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    scrollbar-color: var(--color-line) transparent;
   }
 
   html,
@@ -78,16 +190,67 @@
     overscroll-behavior-y: none;
   }
 
+  body {
+    font-size: var(--text-body);
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+    overflow-x: clip;
+  }
+
   /* The page behind an open sheet must not scroll */
   body:has(dialog[open]) {
     overflow: hidden;
+  }
+
+  /* Keeps a focused row clear of the pinned areas on the Log screen */
+  html:has([data-log-screen]) {
+    scroll-padding: calc(var(--pinned-h) + 84px) 0 calc(var(--dock-h) + 22px);
   }
 
   /* iOS zooms the page into any field smaller than 16px */
   input,
   select,
   textarea {
-    font-size: 1rem;
+    font-size: var(--text-control);
+  }
+
+  /* The browser's own checkbox is gray in dark mode */
+  input[type='checkbox'] {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    border: 1.5px solid var(--color-ink-muted);
+    border-radius: 6px;
+    background-color: var(--color-field);
+  }
+
+  input[type='checkbox']:checked {
+    border-color: var(--color-accent);
+    background-color: var(--color-accent);
+  }
+
+  input[type='checkbox']:checked::before {
+    content: '';
+    width: 35%;
+    height: 65%;
+    margin-top: -12%;
+    border: solid var(--color-on-accent);
+    border-width: 0 2.5px 2.5px 0;
+    rotate: 45deg;
+  }
+
+  input[type='checkbox']:disabled {
+    opacity: 0.6;
+  }
+
+  ::placeholder {
+    color: var(--color-ink-muted);
+    opacity: 1;
+  }
+
+  ::selection {
+    background-color: var(--color-accent);
+    color: var(--color-on-accent);
   }
 
   a,
@@ -98,57 +261,42 @@
   }
 
   button {
+    cursor: pointer;
     -webkit-user-select: none;
     user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  svg.lucide {
+    flex: none;
+    stroke-width: 1.9;
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-accent-bright);
+    outline: 3px solid var(--color-accent);
     outline-offset: 2px;
   }
 }
 
-/*
- * Extends a small control's touch area to 48px without changing how it looks.
- * Leave enough space around it that neighboring areas don't overlap.
- */
-@utility tap-area {
-  position: relative;
-
-  &::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: max(100%, 3rem);
-    height: max(100%, 3rem);
-    translate: -50% -50%;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  /* Still shows that work is happening, without movement */
+  *,
+  *::before,
+  *::after,
+  *::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* Still show that work is happening, without movement */
   .animate-progress-slide {
     width: 100%;
-    animation: pulse 2s ease-in-out infinite;
   }
-}
-
-/* Custom subtle scrollbars for dark mode */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--color-line);
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-line-strong);
+  .animate-progress-slide,
+  .animate-spin {
+    animation: pulse 2s ease-in-out infinite !important;
+  }
 }

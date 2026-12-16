@@ -1,43 +1,49 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Save, Star } from 'lucide-react';
+import { Save, Trash2 } from 'lucide-react';
 import { calculateNetCarbs } from '@/lib/nutrition';
-import { MEAL_TYPES, type FavoriteFoodItem, type MealType } from '@/lib/types';
+import {
+  MEAL_LABELS,
+  MEAL_TYPES,
+  type FavoriteFoodItem,
+  type MealType,
+} from '@/lib/types';
 import { MacroFields, type MacroValues } from './MacroFields';
 import { Button } from './ui/button';
 import { SelectField, TextField } from './ui/field';
 import { Sheet, SheetBody, SheetFooter } from './ui/sheet';
 
 interface FavoriteEditorModalProps {
-  mode: 'create' | 'edit';
-  initialFavorite?: FavoriteFoodItem;
+  /** The favorite to change, or nothing to make a new one */
+  favorite?: FavoriteFoodItem;
   onCancel: () => void;
   onSave: (
     data: Omit<FavoriteFoodItem, 'id' | 'createdAt'>,
     existingId?: string
   ) => void;
+  onRemove: (id: string) => void;
 }
 
 export function FavoriteEditorModal({
-  mode,
-  initialFavorite,
+  favorite,
   onCancel,
   onSave,
+  onRemove,
 }: FavoriteEditorModalProps) {
   const [foodDisplayName, setFoodDisplayName] = useState(
-    initialFavorite?.foodDisplayName ?? ''
+    favorite?.foodDisplayName ?? ''
   );
   const [mealType, setMealType] = useState<MealType>(
-    initialFavorite?.mealType ?? 'SNACK'
+    favorite?.mealType ?? 'SNACK'
   );
   const [macros, setMacros] = useState<MacroValues>({
-    calories: initialFavorite?.calories ?? 0,
-    totalFatGrams: initialFavorite?.totalFatGrams ?? 0,
-    proteinGrams: initialFavorite?.proteinGrams ?? 0,
-    totalCarbsGrams: initialFavorite?.totalCarbsGrams ?? 0,
-    dietaryFiberGrams: initialFavorite?.dietaryFiberGrams ?? 0,
-    sugarAlcoholsGrams: initialFavorite?.sugarAlcoholsGrams ?? 0,
+    calories: favorite?.calories ?? 0,
+    totalFatGrams: favorite?.totalFatGrams ?? 0,
+    proteinGrams: favorite?.proteinGrams ?? 0,
+    totalCarbsGrams: favorite?.totalCarbsGrams ?? 0,
+    dietaryFiberGrams: favorite?.dietaryFiberGrams ?? 0,
+    sugarAlcoholsGrams: favorite?.sugarAlcoholsGrams ?? 0,
   });
 
   const handleSubmit = (e: FormEvent) => {
@@ -56,25 +62,24 @@ export function FavoriteEditorModal({
           macros.sugarAlcoholsGrams
         ),
       },
-      initialFavorite?.id
+      favorite?.id
     );
   };
 
   return (
     <Sheet
-      title={mode === 'edit' ? 'Edit Favorite' : 'New Favorite'}
+      title={favorite ? 'Edit favorite' : 'New favorite'}
       description={
-        mode === 'edit'
-          ? 'Changes apply to future entries only — past logs stay unchanged.'
-          : 'Save a reusable meal or snack for one-tap logging.'
+        favorite
+          ? 'Foods you already logged stay as they are.'
+          : 'A meal or snack you can log in one tap.'
       }
-      icon={<Star className="h-4 w-4 fill-accent-bright" />}
       onClose={onCancel}
     >
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-        <SheetBody className="space-y-3">
+        <SheetBody className="space-y-4">
           <TextField
-            label="Food Name"
+            label="Food name"
             type="text"
             required
             placeholder="e.g. Spicy Mayo (1 tbsp)"
@@ -82,13 +87,13 @@ export function FavoriteEditorModal({
             onChange={(e) => setFoodDisplayName(e.target.value)}
           />
           <SelectField
-            label="Default Meal Type"
+            label="Usual meal"
             value={mealType}
             onChange={(e) => setMealType(e.target.value as MealType)}
           >
             {MEAL_TYPES.map((m) => (
               <option key={m} value={m}>
-                {m}
+                {MEAL_LABELS[m]}
               </option>
             ))}
           </SelectField>
@@ -96,6 +101,16 @@ export function FavoriteEditorModal({
             values={macros}
             onChange={(patch) => setMacros((prev) => ({ ...prev, ...patch }))}
           />
+          {favorite && (
+            <Button
+              variant="danger-soft"
+              className="w-full"
+              onClick={() => onRemove(favorite.id)}
+            >
+              <Trash2 />
+              Remove from favorites
+            </Button>
+          )}
         </SheetBody>
 
         <SheetFooter>
@@ -103,8 +118,8 @@ export function FavoriteEditorModal({
             Cancel
           </Button>
           <Button type="submit" disabled={!foodDisplayName.trim()}>
-            <Save className="h-4 w-4" />
-            Save Favorite
+            <Save />
+            Save favorite
           </Button>
         </SheetFooter>
       </form>

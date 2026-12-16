@@ -11,7 +11,7 @@ const INITIAL_STATUS: AuthStatusResponse = {
 };
 
 const HEALTH_EXPIRED_MESSAGE =
-  'Your Google Health connection expired (7-day Testing-mode refresh limit). Tap to reconnect.';
+  'Your Google Health connection expired, as it does every 7 days. Reconnect to keep logging.';
 
 /** Google Health and Google Drive connection state. */
 export function useAuth() {

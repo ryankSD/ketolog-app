@@ -9,18 +9,18 @@ export interface MetricMeta {
 }
 
 export const METRIC_CATALOG: MetricMeta[] = [
-  { key: 'weightLb', label: 'Weight', unit: 'lb', color: '#38bdf8' },
-  { key: 'bodyFatPct', label: 'Body Fat', unit: '%', color: '#a78bfa' },
-  { key: 'netCarbsGrams', label: 'Net Carbs', unit: 'g', color: '#fb923c' },
-  { key: 'caloriesIn', label: 'Calories In', unit: 'kcal', color: '#f472b6' },
-  { key: 'caloriesBurned', label: 'Burned', unit: 'kcal', color: '#34d399' },
-  { key: 'calorieDeficit', label: 'Deficit', unit: 'kcal', color: '#2dd4bf' },
-  { key: 'fatGrams', label: 'Fat', unit: 'g', color: '#facc15' },
-  { key: 'proteinGrams', label: 'Protein', unit: 'g', color: '#60a5fa' },
-  { key: 'hydrationOz', label: 'Hydration', unit: 'oz', color: '#22d3ee' },
-  { key: 'steps', label: 'Steps', unit: '', color: '#c084fc' },
-  { key: 'sleepHours', label: 'Sleep', unit: 'hrs', color: '#818cf8' },
-  { key: 'restingHeartRate', label: 'Resting HR', unit: 'bpm', color: '#fb7185' },
+  { key: 'weightLb', label: 'Weight', unit: 'lb', color: 'var(--color-metric-weight)' },
+  { key: 'bodyFatPct', label: 'Body Fat', unit: '%', color: 'var(--color-metric-body-fat)' },
+  { key: 'netCarbsGrams', label: 'Net Carbs', unit: 'g', color: 'var(--color-metric-net-carbs)' },
+  { key: 'caloriesIn', label: 'Calories In', unit: 'kcal', color: 'var(--color-metric-calories-in)' },
+  { key: 'caloriesBurned', label: 'Burned', unit: 'kcal', color: 'var(--color-metric-burned)' },
+  { key: 'calorieDeficit', label: 'Deficit', unit: 'kcal', color: 'var(--color-metric-deficit)' },
+  { key: 'fatGrams', label: 'Fat', unit: 'g', color: 'var(--color-metric-fat)' },
+  { key: 'proteinGrams', label: 'Protein', unit: 'g', color: 'var(--color-metric-protein)' },
+  { key: 'hydrationOz', label: 'Hydration', unit: 'oz', color: 'var(--color-metric-hydration)' },
+  { key: 'steps', label: 'Steps', unit: '', color: 'var(--color-metric-steps)' },
+  { key: 'sleepHours', label: 'Sleep', unit: 'hrs', color: 'var(--color-metric-sleep)' },
+  { key: 'restingHeartRate', label: 'Resting HR', unit: 'bpm', color: 'var(--color-metric-resting-hr)' },
 ];
 
 export const METRIC_BY_KEY = new Map<InsightMetricKey, MetricMeta>(

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '@/lib/api-client';
 import {
   loadDailyTargets,
@@ -35,14 +35,20 @@ export function usePreferences(driveConnected: boolean) {
   );
   const [saveMealPhotos, setSaveMealPhotos] = useState(false);
   const [favorites, setFavorites] = useState<FavoriteFoodItem[]>([]);
+  const favoritesRef = useRef<FavoriteFoodItem[]>([]);
+
+  const replaceFavorites = useCallback((next: FavoriteFoodItem[]) => {
+    favoritesRef.current = next;
+    setFavorites(next);
+  }, []);
 
   // Loaded after mount because storage isn't available while server rendering
   useEffect(() => {
     setTargets(loadDailyTargets());
-    setFavorites(loadFavorites());
+    replaceFavorites(loadFavorites());
     setRecipesFolder(loadRecipesFolder());
     setSaveMealPhotos(loadSaveMealPhotos());
-  }, []);
+  }, [replaceFavorites]);
 
   const applyBackup = useCallback((backup: AppBackupPayload) => {
     if (backup.targets) {
@@ -54,10 +60,31 @@ export function usePreferences(driveConnected: boolean) {
     setSaveMealPhotos(Boolean(backup.saveMealPhotos));
     saveSaveMealPhotos(Boolean(backup.saveMealPhotos));
     if (Array.isArray(backup.favorites)) {
-      setFavorites(backup.favorites);
+      replaceFavorites(backup.favorites);
       saveFavorites(backup.favorites);
     }
     saveLocalConfigUpdatedAt(backup.updatedAt || Date.now());
+  }, [replaceFavorites]);
+
+  /**
+   * One upload at a time, and only the newest waits. Moving a favorite several
+   * places makes a change per step, and an older upload must not finish last.
+   */
+  const uploading = useRef<Promise<boolean> | null>(null);
+  const nextUpload = useRef<AppBackupPayload | null>(null);
+  const upload = useCallback((payload: AppBackupPayload): Promise<boolean> => {
+    nextUpload.current = payload;
+    uploading.current ??= (async () => {
+      let ok = false;
+      while (nextUpload.current) {
+        const next = nextUpload.current;
+        nextUpload.current = null;
+        ok = (await api.saveBackup(next)).ok;
+      }
+      uploading.current = null;
+      return ok;
+    })();
+    return uploading.current;
   }, []);
 
   const backUp = useCallback(
@@ -65,18 +92,17 @@ export function usePreferences(driveConnected: boolean) {
       if (!driveConnected) return false;
       const now = Date.now();
       saveLocalConfigUpdatedAt(now);
-      const result = await api.saveBackup({
+      return upload({
         targets,
         recipesFolder,
         saveMealPhotos,
-        favorites,
+        favorites: favoritesRef.current,
         ...override,
         version: 1,
         updatedAt: now,
       });
-      return result.ok;
     },
-    [driveConnected, targets, recipesFolder, saveMealPhotos, favorites]
+    [driveConnected, targets, recipesFolder, saveMealPhotos, upload]
   );
 
   /** Applies the Drive backup if it is newer than this device, or if forced. */
@@ -94,14 +120,12 @@ export function usePreferences(driveConnected: boolean) {
 
   const changeFavorites = useCallback(
     (change: (prev: FavoriteFoodItem[]) => FavoriteFoodItem[]) => {
-      setFavorites((prev) => {
-        const next = change(prev);
-        saveFavorites(next);
-        void backUp({ favorites: next });
-        return next;
-      });
+      const next = change(favoritesRef.current);
+      replaceFavorites(next);
+      saveFavorites(next);
+      void backUp();
     },
-    [backUp]
+    [backUp, replaceFavorites]
   );
 
   const upsertFavorites = useCallback(
@@ -143,6 +167,18 @@ export function usePreferences(driveConnected: boolean) {
 
   const removeFavorite = useCallback(
     (id: string) => changeFavorites((prev) => prev.filter((f) => f.id !== id)),
+    [changeFavorites]
+  );
+
+  /** Puts favorites in the given order. Any not listed keep theirs, at the end. */
+  const reorderFavorites = useCallback(
+    (ids: string[]) =>
+      changeFavorites((prev) => {
+        const byId = new Map(prev.map((f) => [f.id, f]));
+        const ordered = ids.flatMap((id) => byId.get(id) ?? []);
+        const listed = new Set(ids);
+        return [...ordered, ...prev.filter((f) => !listed.has(f.id))];
+      }),
     [changeFavorites]
   );
 
@@ -207,6 +243,7 @@ export function usePreferences(driveConnected: boolean) {
     upsertFavorites,
     toggleFavorite,
     removeFavorite,
+    reorderFavorites,
     saveFavorite,
     updateTargets,
     updateRecipesFolder,

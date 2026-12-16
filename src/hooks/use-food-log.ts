@@ -1,22 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '@/lib/api-client';
 import {
   createDateForLocalKey,
   getLast7DayOptions,
   getUtcOffsetSeconds,
   inferMealTypeForDate,
+  makeFavoriteKey,
   toLocalDateKey,
   type DayOption,
 } from '@/lib/client-utils';
-import type {
-  FavoriteFoodItem,
-  MealType,
-  NutritionLogEntry,
-  ParsedFoodItem,
+import { sumMacros, type MacroTotals } from '@/lib/macros';
+import {
+  MEAL_LABELS,
+  type FavoriteFoodItem,
+  type NutritionLogEntry,
+  type ParsedFoodItem,
 } from '@/lib/types';
 import type { Auth } from './use-auth';
-
-export type MealFilter = 'ALL' | MealType;
+import type { ShowToast } from './use-toast';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -43,22 +44,72 @@ function sumDay(entries: NutritionLogEntry[]): api.DayNutritionTotals {
   );
 }
 
+/** A change that showed on screen and then could not be saved. */
+export interface UnsavedChange {
+  /** "Beef chili wasn't saved." */
+  problem: string;
+  /** Why, or empty when the reconnect notice already says it */
+  reason: string;
+}
+
+/** Entries still being saved have no resource name yet. */
+const entryKey = (e: NutritionLogEntry) => e.name || e.id;
+
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+/** Whether a listed entry could be the one just created from `item`. */
+function isSameFood(entry: NutritionLogEntry, item: ParsedFoodItem): boolean {
+  return (
+    makeFavoriteKey(entry.foodDisplayName) ===
+      makeFavoriteKey(item.foodDisplayName) &&
+    entry.mealType === item.mealType &&
+    entry.calories === item.calories &&
+    Math.abs(Date.parse(entry.timestamp) - Date.parse(item.timestamp)) < 1000
+  );
+}
+
 /** The last 7 days of Google Health entries, and the day being viewed. */
 export function useFoodLog(
   auth: Auth,
-  setError: (message: string | null) => void
+  setError: (message: string | null) => void,
+  showToast: ShowToast,
+  dismissToast: (id?: number) => void
 ) {
   const { markHealthExpired, clearHealthExpired } = auth;
   const { authenticated, driveConnected } = auth.status;
 
   const [entries, setEntries] = useState<NutritionLogEntry[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [deletingName, setDeletingName] = useState<string | null>(null);
-  const [quickLoggingId, setQuickLoggingId] = useState<string | null>(null);
+  // Changes show at once and are saved behind: new entries wait in `pending`,
+  // and entries being deleted are in `hidden` by key
+  const [pending, setPending] = useState<NutritionLogEntry[]>([]);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+
+  // Kept until dismissed, so one failure can't hide another
+  const [unsaved, setUnsaved] = useState<UnsavedChange[]>([]);
 
   const [dayOptions, setDayOptions] = useState<DayOption[]>([]);
   const [selectedDateKey, setSelectedDateKey] = useState('');
-  const [mealFilter, setMealFilter] = useState<MealFilter>('ALL');
+
+  // Refs, because Undo runs long after the render that created it
+  const entriesRef = useRef<NutritionLogEntry[]>([]);
+  const hiddenRef = useRef<ReadonlySet<string>>(hidden);
+  const nextPendingId = useRef(1);
+
+  const commit = useCallback((next: NutritionLogEntry[]) => {
+    entriesRef.current = next;
+    setEntries(next);
+  }, []);
+
+  const setEntryHidden = useCallback((key: string, isHidden: boolean) => {
+    const next = new Set(hiddenRef.current);
+    if (isHidden) next.add(key);
+    else next.delete(key);
+    hiddenRef.current = next;
+    setHidden(next);
+  }, []);
 
   // Set after mount so server and browser time zones can't disagree
   useEffect(() => {
@@ -67,40 +118,101 @@ export function useFoodLog(
     setSelectedDateKey(days[days.length - 1]?.key || toLocalDateKey(new Date()));
   }, []);
 
-  const reload = useCallback(async (): Promise<NutritionLogEntry[] | null> => {
-    setLoading(true);
-    setError(null);
-    const result = await api.listNutritionLogs();
-    setLoading(false);
+  /**
+   * Runs changes and reloads one at a time, so a slow reload can't bring back
+   * a deleted entry and each new entry can be told apart from the others.
+   */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueue = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    const run = queue.current.then(task);
+    queue.current = run.catch(() => undefined);
+    return run;
+  }, []);
 
-    if (!result.ok) {
-      if (result.status === 401) {
-        markHealthExpired(result.error);
+  const reportFailure = useCallback(
+    (failure: api.ApiFailure, fallback: string, networkMessage: string) => {
+      if (failure.status === 401) {
+        markHealthExpired(failure.error);
       } else {
-        setError(
+        setError(api.describeFailure(failure, fallback, networkMessage));
+      }
+    },
+    [markHealthExpired, setError]
+  );
+
+  const addUnsaved = useCallback((problem: string, reason: string) => {
+    setUnsaved((prev) => [...prev, { problem, reason }]);
+  }, []);
+
+  const dismissUnsaved = useCallback(() => setUnsaved([]), []);
+
+  /** Says which change to the log didn't happen, and why. */
+  const reportUnsaved = useCallback(
+    (failure: api.ApiFailure, problem: string) => {
+      if (failure.status === 401) {
+        markHealthExpired(failure.error);
+        addUnsaved(problem, '');
+      } else {
+        addUnsaved(
+          problem,
           api.describeFailure(
-            result,
-            'Failed to load Google Health logs',
-            'Network error while loading Google Health logs.'
+            failure,
+            'Google Health returned an error',
+            'Check your connection and try again.'
           )
         );
       }
+    },
+    [addUnsaved, markHealthExpired]
+  );
+
+  const fetchEntries = useCallback(async (): Promise<
+    NutritionLogEntry[] | null
+  > => {
+    const result = await api.listNutritionLogs();
+    if (!result.ok) {
+      reportFailure(
+        result,
+        'Failed to load Google Health logs',
+        'Network error while loading Google Health logs.'
+      );
       return null;
     }
-
     clearHealthExpired();
-    setEntries(result.data);
     return result.data;
-  }, [clearHealthExpired, markHealthExpired, setError]);
+  }, [clearHealthExpired, reportFailure]);
 
-  /** Background copy of a day's totals to the history sheet. Never blocks logging. */
+  /** Loads the log again. Resolves false if it could not. */
+  const reload = useCallback(
+    () =>
+      enqueue(async () => {
+        setLoading(true);
+        setError(null);
+        const next = await fetchEntries();
+        setLoading(false);
+        if (!next) return false;
+        commit(next);
+        setLoaded(true);
+        return true;
+      }),
+    [commit, enqueue, fetchEntries, setError]
+  );
+
+  /**
+   * Background copy of a day's totals to the history sheet. Never blocks
+   * logging. Sent in order: each update rewrites the sheet, so an older one
+   * finishing last would undo the newer.
+   */
+  const historyQueue = useRef<Promise<unknown>>(Promise.resolve());
   const syncDay = useCallback(
-    (dateKey: string, allEntries: NutritionLogEntry[]) => {
+    (dateKey: string) => {
       if (!driveConnected || !dateKey) return;
-      const dayEntries = allEntries.filter(
-        (e) => toLocalDateKey(e.timestamp) === dateKey
+      const totals = sumDay(
+        entriesRef.current.filter((e) => toLocalDateKey(e.timestamp) === dateKey)
       );
-      void api.patchHistoryDay(dateKey, sumDay(dayEntries));
+      historyQueue.current = historyQueue.current.then(() =>
+        api.patchHistoryDay(dateKey, totals)
+      );
     },
     [driveConnected]
   );
@@ -108,26 +220,133 @@ export function useFoodLog(
   /** Reloads after a save, then updates the history sheet for the days touched. */
   const refreshAfterSave = useCallback(
     async (timestamps: string[]) => {
-      const loaded = await reload();
-      if (!loaded) return;
+      if (!(await reload())) return;
       for (const key of new Set(timestamps.map((t) => toLocalDateKey(t)))) {
-        syncDay(key, loaded);
+        syncDay(key);
       }
     },
     [reload, syncDay]
   );
 
+  /**
+   * Finds the entry that was just created and returns it with the updated log.
+   * Google Health may not name it in the reply, so this looks for the one that
+   * wasn't in the log before.
+   */
+  const findCreated = useCallback(
+    async (
+      placeholder: NutritionLogEntry,
+      createdName: string,
+      knownNames: Set<string>
+    ): Promise<{ log: NutritionLogEntry[]; entry: NutritionLogEntry }> => {
+      let latest: NutritionLogEntry[] | null = null;
+      for (const delay of [0, 700, 1500]) {
+        if (delay) await wait(delay);
+        latest = await fetchEntries();
+        if (!latest) break;
+        const matches = latest.filter((e) =>
+          createdName
+            ? e.name === createdName
+            : !knownNames.has(e.name) && isSameFood(e, placeholder)
+        );
+        if (matches.length === 1) return { log: latest, entry: matches[0] };
+        // Never guess between two: Undo must not delete the wrong entry
+        if (matches.length > 1) return { log: latest, entry: placeholder };
+      }
+      // Saved, but the log couldn't be read or doesn't show it yet
+      const entry = { ...placeholder, name: createdName };
+      return { log: [...(latest ?? entriesRef.current), entry], entry };
+    },
+    [fetchEntries]
+  );
+
+  /**
+   * Adds one entry, showing it before it is saved. Resolves to the saved
+   * entry; its `name` is empty if it was saved but could not be identified.
+   * Resolves to null if it was not saved.
+   */
+  const addEntry = useCallback(
+    (item: ParsedFoodItem, problem: string) => {
+      const id = `pending-${nextPendingId.current++}`;
+      const placeholder: NutritionLogEntry = {
+        ...item,
+        id,
+        name: '',
+        rawFoodDisplayName: item.foodDisplayName,
+      };
+      const stopWaiting = () =>
+        setPending((prev) => prev.filter((e) => e.id !== id));
+      setPending((prev) => [...prev, placeholder]);
+      setError(null);
+
+      const saved = enqueue(async (): Promise<NutritionLogEntry | null> => {
+        const knownNames = new Set(entriesRef.current.map((e) => e.name));
+        const result = await api.createNutritionLogs([item]);
+        if (!result.ok) {
+          stopWaiting();
+          reportUnsaved(result, problem);
+          return null;
+        }
+
+        const { log, entry } = await findCreated(
+          placeholder,
+          result.data[0]?.name ?? '',
+          knownNames
+        );
+        // Undo was tapped while this was saving: keep it out of sight
+        if (hiddenRef.current.has(id)) setEntryHidden(entryKey(entry), true);
+        commit(log);
+        stopWaiting();
+        syncDay(toLocalDateKey(item.timestamp));
+        return entry;
+      });
+
+      return { id, saved };
+    },
+    [
+      commit,
+      enqueue,
+      findCreated,
+      reportUnsaved,
+      setEntryHidden,
+      setError,
+      syncDay,
+    ]
+  );
+
+  /** Deletes one entry. Resolves false, and shows it again, if that failed. */
+  const deleteEntry = useCallback(
+    (entry: NutritionLogEntry, problem: string) => {
+      setEntryHidden(entry.name, true);
+      setError(null);
+      return enqueue(async () => {
+        const result = await api.deleteNutritionLog(entry.name);
+        if (result.ok) {
+          commit(entriesRef.current.filter((e) => e.name !== entry.name));
+          syncDay(toLocalDateKey(entry.timestamp));
+        } else {
+          reportUnsaved(result, problem);
+        }
+        setEntryHidden(entry.name, false);
+        return result.ok;
+      });
+    },
+    [commit, enqueue, reportUnsaved, setEntryHidden, setError, syncDay]
+  );
+
+  // A second tap on the same favorite before the first is saved is a slip
+  const savingFavorites = useRef(new Set<string>());
+
   const quickLog = useCallback(
-    async (fav: FavoriteFoodItem) => {
+    (fav: FavoriteFoodItem) => {
       if (!authenticated) {
         setError(
           'Connect your Google account first to log favorites to Google Health.'
         );
         return;
       }
-
-      setQuickLoggingId(fav.id);
-      setError(null);
+      if (savingFavorites.current.has(fav.id)) return;
+      savingFavorites.current.add(fav.id);
 
       const when = createDateForLocalKey(selectedDateKey);
       const item: ParsedFoodItem = {
@@ -144,84 +363,100 @@ export function useFoodLog(
         netCarbsGrams: fav.netCarbsGrams,
       };
 
-      const result = await api.createNutritionLogs([item]);
-      if (result.ok) {
-        await refreshAfterSave([item.timestamp]);
-      } else if (result.status === 401) {
-        markHealthExpired(result.error);
-      } else {
-        setError(
-          api.describeFailure(
-            result,
-            'Failed to quick-log favorite',
-            'Network error while quick-logging favorite.'
-          )
-        );
-      }
-      setQuickLoggingId(null);
+      const { id, saved } = addEntry(
+        item,
+        `${item.foodDisplayName} wasn’t saved.`
+      );
+      void saved.finally(() => savingFavorites.current.delete(fav.id));
+
+      const undo = async () => {
+        setEntryHidden(id, true);
+        const entry = await saved;
+        if (entry?.name) {
+          await deleteEntry(
+            entry,
+            `Couldn’t undo. ${item.foodDisplayName} is still in your log.`
+          );
+        } else if (entry) {
+          addUnsaved(
+            `Couldn’t undo. ${item.foodDisplayName} is in your log.`,
+            'Tap Sync, then delete it there.'
+          );
+        }
+        setEntryHidden(id, false);
+      };
+
+      const toastId = showToast(
+        `Added to ${MEAL_LABELS[item.mealType].toLowerCase()}`,
+        () => void undo()
+      );
+      void saved.then((entry) => {
+        if (!entry) dismissToast(toastId);
+      });
     },
-    [authenticated, markHealthExpired, refreshAfterSave, selectedDateKey, setError]
+    [
+      addEntry,
+      addUnsaved,
+      authenticated,
+      deleteEntry,
+      dismissToast,
+      selectedDateKey,
+      setEntryHidden,
+      setError,
+      showToast,
+    ]
   );
 
-  const remove = async (entry: NutritionLogEntry) => {
-    if (!entry.name) return;
-    setDeletingName(entry.name);
-    setError(null);
-
-    const result = await api.deleteNutritionLog(entry.name);
-    if (result.ok) {
-      const next = entries.filter((item) => item.name !== entry.name);
-      setEntries(next);
-      syncDay(toLocalDateKey(entry.timestamp), next);
-    } else if (result.status === 401) {
-      markHealthExpired(result.error);
-    } else {
-      setError(
-        api.describeFailure(
-          result,
-          'Failed to delete entry',
-          'Network error while deleting entry.'
-        )
+  const remove = useCallback(
+    (entry: NutritionLogEntry) => {
+      if (!entry.name) return;
+      const removed = deleteEntry(
+        entry,
+        `${entry.foodDisplayName} wasn’t deleted.`
       );
-    }
-    setDeletingName(null);
-  };
 
-  const clear = useCallback(() => setEntries([]), []);
+      const undo = async () => {
+        if (!(await removed)) return;
+        const { name: _name, id: _id, rawFoodDisplayName: _raw, ...item } = entry;
+        addEntry(
+          {
+            ...item,
+            utcOffsetSeconds:
+              entry.utcOffsetSeconds ??
+              getUtcOffsetSeconds(new Date(entry.timestamp)),
+          },
+          `Couldn’t undo. ${entry.foodDisplayName} is still deleted.`
+        );
+      };
 
-  const selectDay = useCallback((key: string) => {
-    setSelectedDateKey(key);
-    setMealFilter('ALL');
-  }, []);
+      const toastId = showToast('Deleted', () => void undo());
+      void removed.then((ok) => {
+        if (!ok) dismissToast(toastId);
+      });
+    },
+    [addEntry, deleteEntry, dismissToast, showToast]
+  );
 
-  const selectToday = useCallback(() => {
-    const today = dayOptions[dayOptions.length - 1];
-    if (today) setSelectedDateKey(today.key);
-  }, [dayOptions]);
+  const clear = useCallback(() => {
+    commit([]);
+    setLoaded(false);
+    dismissUnsaved();
+  }, [commit, dismissUnsaved]);
 
-  const { dayEntries, daysWithEntries, otherDaysCount } = useMemo(() => {
+  const { dayEntries, dayTotals } = useMemo(() => {
     const activeKey = selectedDateKey || toLocalDateKey(new Date());
-    const forDay: NutritionLogEntry[] = [];
-    const days = new Set<string>();
-    let others = 0;
-    for (const entry of entries) {
+    const byDay = new Map<string, NutritionLogEntry[]>();
+    for (const entry of [...entries, ...pending]) {
+      if (hidden.has(entryKey(entry))) continue;
       const key = toLocalDateKey(entry.timestamp);
-      days.add(key);
-      if (key === activeKey) forDay.push(entry);
-      else others += 1;
+      byDay.set(key, [...(byDay.get(key) ?? []), entry]);
     }
-    return { dayEntries: forDay, daysWithEntries: days, otherDaysCount: others };
-  }, [entries, selectedDateKey]);
+    const totals = new Map<string, MacroTotals>();
+    for (const [key, list] of byDay) totals.set(key, sumMacros(list));
+    return { dayEntries: byDay.get(activeKey) ?? [], dayTotals: totals };
+  }, [entries, pending, hidden, selectedDateKey]);
 
-  const consumed = useMemo(() => {
-    const totals = sumDay(dayEntries);
-    return {
-      calories: totals.caloriesIn,
-      fatGrams: totals.fatGrams,
-      proteinGrams: totals.proteinGrams,
-      netCarbsGrams: totals.netCarbsGrams,
-    };
-  }, [dayEntries]);
+  const consumed = useMemo(() => sumMacros(dayEntries), [dayEntries]);
 
   const selectedDay = useMemo(
     () => dayOptions.find((d) => d.key === selectedDateKey),
@@ -230,20 +465,20 @@ export function useFoodLog(
 
   return {
     entries,
+    /** False until the log has loaded once; totals mean nothing before that */
+    loaded,
     loading,
-    deletingName,
-    quickLoggingId,
     dayOptions,
     selectedDateKey,
     selectedDay,
-    mealFilter,
     dayEntries,
-    daysWithEntries,
-    otherDaysCount,
+    /** Totals for each day that has entries */
+    dayTotals,
     consumed,
-    setMealFilter,
-    selectDay,
-    selectToday,
+    /** Changes that could not be saved, oldest first, until dismissed */
+    unsaved,
+    dismissUnsaved,
+    selectDay: setSelectedDateKey,
     reload,
     refreshAfterSave,
     quickLog,

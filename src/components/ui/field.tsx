@@ -9,12 +9,12 @@ import {
 import { Search } from 'lucide-react';
 
 const CONTROL =
-  'min-h-12 w-full rounded-lg border border-line-strong bg-canvas text-base text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none';
+  'min-h-13 w-full rounded-control border-[1.5px] border-line bg-field text-control text-ink focus:border-accent focus:outline-none';
 
 function Labelled({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block min-w-0">
-      <span className="mb-1 block text-xs font-medium text-ink-muted">
+      <span className="mb-1.5 block text-note font-medium text-ink-muted">
         {label}
       </span>
       {children}
@@ -86,7 +86,7 @@ export function NumberField({
           onChange(parseAmount(e.target.value));
         }}
         onBlur={() => setText(String(value))}
-        className={`${CONTROL} px-2.5 tabular-nums`}
+        className={`${CONTROL} px-3 tabular-nums`}
       />
     </Labelled>
   );
@@ -103,11 +103,11 @@ type SearchFieldProps = Omit<
 export function SearchField({ onChange, ...props }: SearchFieldProps) {
   return (
     <div className="relative min-w-0 flex-1">
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle" />
+      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted" />
       <input
         type="search"
         enterKeyHint="search"
-        className={`${CONTROL} pl-9 pr-3`}
+        className={`${CONTROL} pl-11 pr-3`}
         onChange={(e) => onChange(e.target.value)}
         {...props}
       />

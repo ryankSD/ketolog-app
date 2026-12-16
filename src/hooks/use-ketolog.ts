@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getAuthStatus } from '@/lib/api-client';
 import { consumeAuthRedirect } from '@/lib/auth-redirect';
+import { makeFavoriteKey } from '@/lib/client-utils';
+import type { NutritionLogEntry } from '@/lib/types';
 import { useAuth } from './use-auth';
 import { useFoodLog } from './use-food-log';
 import { useMealComposer } from './use-meal-composer';
 import { usePreferences } from './use-preferences';
+import { useToast } from './use-toast';
 
 /** Everything the app shell needs, with the startup sequence that links it. */
 export function useKetoLog() {
   const [error, setError] = useState<string | null>(null);
   const auth = useAuth();
   const preferences = usePreferences(auth.status.driveConnected);
-  const foodLog = useFoodLog(auth, setError);
+  const { toast, show: showToast, dismiss: dismissToast } = useToast();
+  const foodLog = useFoodLog(auth, setError, showToast, dismissToast);
   const composer = useMealComposer(auth, preferences, foodLog, setError);
 
   const { finishCheck, markHealthExpired, signOut: endSession, signOutDrive } = auth;
-  const { restore } = preferences;
+  const { restore, favoriteKeys, toggleFavorite: toggle } = preferences;
   const { reload, clear: clearLog } = foodLog;
   const { openDrivePicker, clearAttachments, clearDriveAttachments } = composer;
 
@@ -40,7 +44,7 @@ export function useKetoLog() {
       if (status.driveConnected) void restore();
       if (status.expired) {
         markHealthExpired(
-          'Your Google Health session expired. Tap Reconnect Google to resume logging.'
+          'Your Google Health session expired. Reconnect to keep logging.'
         );
       } else if (status.authenticated) {
         await reload();
@@ -52,6 +56,21 @@ export function useKetoLog() {
       active = false;
     };
   }, [finishCheck, markHealthExpired, reload, restore]);
+
+  const sync = useCallback(async () => {
+    if (await reload()) showToast('Log is up to date');
+  }, [reload, showToast]);
+
+  const toggleFavorite = useCallback(
+    (entry: NutritionLogEntry) => {
+      const wasFavorite = favoriteKeys.has(
+        makeFavoriteKey(entry.foodDisplayName)
+      );
+      toggle(entry);
+      showToast(wasFavorite ? 'Removed from favorites' : 'Added to favorites');
+    },
+    [favoriteKeys, showToast, toggle]
+  );
 
   const signOut = useCallback(async () => {
     await endSession();
@@ -71,9 +90,15 @@ export function useKetoLog() {
     preferences,
     foodLog,
     composer,
+    toast,
+    dismissToast,
     error,
     dismissError,
+    sync,
+    toggleFavorite,
     signOut,
     disconnectDrive,
   };
 }
+
+export type KetoLog = ReturnType<typeof useKetoLog>;

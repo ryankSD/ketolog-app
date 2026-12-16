@@ -1,52 +1,154 @@
 import { toLocalDateKey } from '../client-utils';
 import { calculateNetCarbs } from '../nutrition';
-import type {
-  AuthStatusResponse,
-  DailySummaryRow,
-  MealType,
-  NutritionLogEntry,
-  ParsedFoodItem,
+import type { DayNutritionTotals, ParseFoodRequest } from '../api-client';
+import {
+  DEFAULT_DAILY_TARGETS,
+  type AppBackupPayload,
+  type AuthStatusResponse,
+  type DailySummaryRow,
+  type MealType,
+  type NutritionLogEntry,
+  type ParsedFoodItem,
 } from '../types';
 
 /**
  * In-memory stand-in for the KetoLog server, used only by `?demo=1` in
- * development. All values are invented. Reloading the page resets them.
+ * development. All values are invented. Reloading the page resets the log.
+ *
+ * Add to the address to see other situations:
+ * - `&day=morning|afternoon|over|decimals` for what today holds
+ * - `&auth=out|expired` for the sign-in states
+ * - `&fail=load|save` to make the food log fail
  */
+const options = new URLSearchParams(
+  typeof window === 'undefined' ? '' : window.location.search
+);
 
-type Macros = [
-  calories: number,
-  fat: number,
-  protein: number,
-  carbs: number,
-  fiber: number,
-  sugarAlcohols: number,
-];
+type Food = Omit<ParsedFoodItem, 'timestamp' | 'utcOffsetSeconds'> & {
+  /** 24-hour clock, e.g. 18:30 */
+  time: string;
+};
 
-let nextId = 1;
-
-function makeItem(
+function food(
   foodDisplayName: string,
   mealType: MealType,
-  daysAgo: number,
-  hour: number,
-  [calories, fat, protein, carbs, fiber, sugarAlcohols]: Macros
-): ParsedFoodItem {
-  const when = new Date();
-  when.setDate(when.getDate() - daysAgo);
-  when.setHours(hour, 15, 0, 0);
+  time: string,
+  calories: number,
+  totalFatGrams: number,
+  proteinGrams: number,
+  netCarbsGrams: number,
+  dietaryFiberGrams = 0,
+  sugarAlcoholsGrams = 0
+): Food {
+  const totalCarbsGrams =
+    Math.round((netCarbsGrams + dietaryFiberGrams + sugarAlcoholsGrams) * 10) /
+    10;
   return {
     foodDisplayName,
     mealType,
-    timestamp: when.toISOString(),
+    time,
     calories,
-    totalFatGrams: fat,
-    proteinGrams: protein,
-    totalCarbsGrams: carbs,
-    dietaryFiberGrams: fiber,
-    sugarAlcoholsGrams: sugarAlcohols,
-    netCarbsGrams: calculateNetCarbs(carbs, fiber, sugarAlcohols),
+    totalFatGrams,
+    proteinGrams,
+    totalCarbsGrams,
+    dietaryFiberGrams,
+    sugarAlcoholsGrams,
+    netCarbsGrams: calculateNetCarbs(
+      totalCarbsGrams,
+      dietaryFiberGrams,
+      sugarAlcoholsGrams
+    ),
   };
 }
+
+const eggs = food('Scrambled eggs in butter with cheddar', 'BREAKFAST', '08:15', 420, 34, 26, 3);
+const salad = food('Grilled chicken Caesar salad, no croutons, extra parmesan', 'LUNCH', '12:15', 610, 42, 48, 7, 4);
+const bar = food('Peanut butter keto bar', 'SNACK', '15:15', 190, 13, 12, 3, 14, 4);
+const ribeye = food('Ribeye with garlic butter', 'DINNER', '19:15', 890, 68, 64, 2);
+
+const TODAY: Record<string, Food[]> = {
+  morning: [],
+  afternoon: [
+    eggs,
+    food('Coffee with heavy cream', 'BREAKFAST', '08:20', 100, 11, 1, 1),
+    salad,
+    bar,
+  ],
+  over: [
+    eggs,
+    salad,
+    bar,
+    food('Cheeseburger, half the bun', 'DINNER', '18:50', 610, 42, 42, 15, 1),
+    food('Onion rings', 'DINNER', '18:50', 320, 20, 6, 26, 2),
+    food('Side salad with ranch', 'DINNER', '18:50', 160, 14, 3, 4, 2),
+    food('Keto cheesecake', 'DINNER', '19:40', 290, 26, 7, 4, 2, 8),
+  ],
+  // The widest amounts the screen has to fit
+  decimals: [
+    food('Homemade cauliflower-crust pizza with sausage, peppers and extra cheese', 'LUNCH', '11:45', 1284, 98.4, 77.6, 138.8, 11.5),
+    food('Smoothie', 'LUNCH', '12:20', 1218, 101.7, 64.9, 112.6, 8.2),
+    food('Almonds', 'SNACK', '16:05', 164, 14.2, 6.1, 2.7, 3.5),
+    food('Short ribs with mashed cauliflower', 'DINNER', '18:40', 1284, 102.3, 78.4, 24.6, 6.2),
+  ],
+};
+
+/** Six days ago to yesterday */
+const PAST: Food[][] = [
+  [
+    food('Bacon and avocado', 'BREAKFAST', '08:05', 480, 42, 18, 3, 9),
+    food('Macadamia nuts, small handful', 'SNACK', '16:00', 200, 21, 2, 2, 2),
+    food('Beef chili', 'DINNER', '18:30', 720, 46, 52, 16, 8),
+  ],
+  [
+    food('Greek yogurt with walnuts', 'BREAKFAST', '09:00', 290, 22, 16, 8, 2),
+    food('Cobb salad', 'LUNCH', '12:40', 690, 52, 46, 9, 5),
+    food('Salmon with asparagus', 'DINNER', '19:10', 640, 41, 50, 5, 4),
+  ],
+  [
+    food('Cheese omelet', 'BREAKFAST', '09:30', 450, 35, 30, 4),
+    food('Two slices of pizza', 'LUNCH', '13:15', 620, 26, 28, 64, 4),
+    food('Chicken thighs with green beans', 'DINNER', '19:00', 560, 36, 48, 6, 4),
+  ],
+  [],
+  [
+    food('Bacon and avocado', 'BREAKFAST', '08:10', 480, 42, 18, 3, 9),
+    food('Tuna salad lettuce wraps', 'LUNCH', '12:30', 430, 31, 34, 4, 2),
+    food('Pork chops with broccoli', 'DINNER', '18:45', 680, 44, 58, 7, 5),
+    food('Dark chocolate, two squares', 'SNACK', '20:30', 120, 10, 2, 5, 3),
+  ],
+  [
+    food('Scrambled eggs with sausage', 'BREAKFAST', '08:00', 520, 41, 33, 2),
+    food('Turkey and swiss roll-ups', 'LUNCH', '12:10', 340, 20, 38, 3),
+    ribeye,
+    food('Creamed spinach', 'DINNER', '19:15', 210, 18, 6, 5, 3),
+  ],
+];
+
+const FAVORITES: Food[] = [
+  TODAY.afternoon[1],
+  PAST[0][0],
+  bar,
+  ribeye,
+  food('Keto tortilla, turkey and swiss', 'LUNCH', '', 340, 20, 32, 6, 11),
+  PAST[1][0],
+  PAST[0][2],
+  PAST[0][1],
+  PAST[1][2],
+  food('Cottage cheese and berries', 'SNACK', '', 210, 9, 24, 9, 3),
+  food('Sweet potato, half', 'DINNER', '', 110, 0, 2, 22, 3),
+];
+
+function toItem({ time, ...item }: Food, dateKey: string): ParsedFoodItem {
+  return { ...item, timestamp: new Date(`${dateKey}T${time}:00`).toISOString() };
+}
+
+function dateKeyDaysAgo(days: number): string {
+  const day = new Date();
+  day.setDate(day.getDate() - days);
+  return toLocalDateKey(day);
+}
+
+let nextId = 1;
 
 function toEntry(item: ParsedFoodItem): NutritionLogEntry {
   const id = `demo-${nextId++}`;
@@ -59,24 +161,40 @@ function toEntry(item: ParsedFoodItem): NutritionLogEntry {
 }
 
 let entries: NutritionLogEntry[] = [
-  makeItem('Scrambled eggs in butter with cheddar', 'BREAKFAST', 0, 8, [420, 34, 26, 3, 0, 0]),
-  makeItem('Grilled chicken Caesar salad, no croutons, extra parmesan', 'LUNCH', 0, 12, [610, 42, 48, 11, 4, 0]),
-  makeItem('Peanut butter keto bar', 'SNACK', 0, 15, [190, 13, 12, 21, 14, 4]),
-  makeItem('Bacon and avocado', 'BREAKFAST', 1, 8, [480, 42, 18, 12, 9, 0]),
-  makeItem('Ribeye with garlic butter', 'DINNER', 1, 19, [890, 68, 64, 2, 0, 0]),
-  makeItem('Beef chili', 'DINNER', 2, 18, [720, 46, 52, 24, 8, 0]),
-  makeItem('Salmon with asparagus', 'DINNER', 4, 19, [640, 41, 50, 9, 4, 0]),
-].map(toEntry);
+  ...PAST,
+  TODAY[options.get('day') ?? ''] ?? TODAY.afternoon,
+].flatMap((foods, i) =>
+  foods.map((f) => toEntry(toItem(f, dateKeyDaysAgo(6 - i))))
+);
+
+/** Older than anything on the device, so it only fills in a fresh one */
+let backup: AppBackupPayload = {
+  version: 1,
+  updatedAt: 1,
+  targets: DEFAULT_DAILY_TARGETS,
+  recipesFolder: { id: 'demo-folder', name: 'Keto recipes' },
+  saveMealPhotos: false,
+  favorites: FAVORITES.map(({ time: _time, ...item }, i) => ({
+    ...item,
+    id: `demo-fav-${i}`,
+    createdAt: 1,
+  })),
+};
+
+/** Day totals the app has sent to the history sheet */
+const historyPatches = new Map<string, DayNutritionTotals>();
 
 function makeHistory(): DailySummaryRow[] {
   return Array.from({ length: 45 }, (_, i) => {
     const day = new Date();
     day.setDate(day.getDate() - (44 - i));
     const wave = Math.sin(i * 1.3);
-    const caloriesIn = Math.round(2200 + wave * 260);
+    const date = toLocalDateKey(day);
+    const patch = historyPatches.get(date);
+    const caloriesIn = patch?.caloriesIn ?? Math.round(2200 + wave * 260);
     const caloriesBurned = Math.round(2620 + Math.cos(i * 0.9) * 210);
     return {
-      date: toLocalDateKey(day),
+      date,
       caloriesIn,
       fatGrams: Math.round(165 + wave * 20),
       proteinGrams: Math.round(130 + Math.cos(i) * 18),
@@ -94,14 +212,15 @@ function makeHistory(): DailySummaryRow[] {
       sleepHours: Math.round((7 + Math.cos(i * 1.1) * 0.9) * 10) / 10,
       restingHeartRate: Math.round(59 + Math.sin(i * 0.5) * 3),
       notes: i === 30 ? 'Travel day' : '',
+      ...patch,
     };
   });
 }
 
 const auth: AuthStatusResponse = {
-  authenticated: true,
+  authenticated: !options.has('auth'),
   configured: true,
-  expired: false,
+  expired: options.get('auth') === 'expired',
   driveConnected: true,
   driveExpired: false,
 };
@@ -114,14 +233,21 @@ function json(body: unknown, status = 200): Response {
 }
 
 function nutrition(method: string, body: unknown): Response {
+  if (options.get('fail') === (method === 'GET' ? 'load' : 'save')) {
+    return json({ error: 'Google Health is not responding. Try again.' }, 500);
+  }
   const payload = (body ?? {}) as {
     items?: ParsedFoodItem[];
     item?: ParsedFoodItem;
     name?: string;
   };
   if (method === 'POST') {
-    entries = [...entries, ...(payload.items ?? []).map(toEntry)];
-  } else if (method === 'PUT' && payload.item) {
+    const created = (payload.items ?? []).map(toEntry);
+    entries = [...entries, ...created];
+    // Google Health doesn't reliably name what it created, so neither does this
+    return json({ entries: created.map((e) => ({ ...e, name: '', id: '' })) });
+  }
+  if (method === 'PUT' && payload.item) {
     entries = [
       ...entries.filter((e) => e.name !== payload.name),
       toEntry(payload.item),
@@ -134,12 +260,26 @@ function nutrition(method: string, body: unknown): Response {
   });
 }
 
+function parseFood(body: unknown): Response {
+  // currentLocalTime names the day being viewed
+  const { currentLocalTime } = body as ParseFoodRequest;
+  const dateKey = toLocalDateKey(new Date(currentLocalTime));
+  return json({
+    items: [
+      food('Cheeseburger, no bun', 'LUNCH', '13:15', 520, 38, 36, 4, 1),
+      food('Side salad with ranch', 'LUNCH', '13:15', 180, 16, 3, 5, 2),
+    ].map((f) => toItem(f, dateKey)),
+    matchedDriveFiles: [{ id: 'demo-doc', name: 'Burger night' }],
+  });
+}
+
 export async function demoFetch(
   method: string,
   path: string,
   body?: unknown
 ): Promise<Response> {
   await new Promise((resolve) => setTimeout(resolve, 250));
+  if (method !== 'GET') console.debug('[demo]', method, path, body);
   const url = new URL(path, 'http://demo.invalid');
   const query = (url.searchParams.get('q') ?? '').toLowerCase();
   const matches = (item: { name: string }) =>
@@ -155,15 +295,10 @@ export async function demoFetch(
     case '/api/health/nutrition':
       return nutrition(method, body);
     case '/api/parse-food':
-      return json({
-        items: [
-          makeItem('Cheeseburger, no bun', 'LUNCH', 0, 13, [520, 38, 36, 5, 1, 0]),
-          makeItem('Side salad with ranch', 'LUNCH', 0, 13, [180, 16, 3, 7, 2, 0]),
-        ],
-        matchedDriveFiles: [{ id: 'demo-doc', name: 'Burger night' }],
-      });
+      return parseFood(body);
     case '/api/drive/backup':
-      return json({ backup: null });
+      if (method === 'PUT') backup = body as AppBackupPayload;
+      return json({ backup });
     case '/api/drive/photos':
       return json({ ok: true });
     case '/api/drive/files':
@@ -195,11 +330,24 @@ export async function demoFetch(
         status:
           method === 'DELETE'
             ? { exists: false }
-            : { exists: true, rowCount: 45, spreadsheetUrl: '#', hasBackup: false },
+            : {
+                exists: true,
+                rowCount: 45,
+                spreadsheetUrl: '#',
+                hasBackup: backup.updatedAt > 1,
+                backupUpdatedAt: backup.updatedAt,
+              },
       });
     case '/api/insights/data':
       return json({ exists: true, spreadsheetUrl: '#', rows: makeHistory() });
-    case '/api/insights/sync':
+    case '/api/insights/sync': {
+      const { nutritionPatch } = (body ?? {}) as {
+        nutritionPatch?: DayNutritionTotals & { date: string };
+      };
+      if (nutritionPatch) {
+        const { date, ...totals } = nutritionPatch;
+        historyPatches.set(date, totals);
+      }
       return json({
         synced: true,
         spreadsheetUrl: '#',
@@ -208,6 +356,7 @@ export async function demoFetch(
         warnings: [],
         hasScopeGap: false,
       });
+    }
     case '/api/insights/ask':
       return json({
         answer: 'Sample answer: weight moved down slowly over this period.',

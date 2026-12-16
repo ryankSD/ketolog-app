@@ -13,7 +13,6 @@ import { IconButton } from './button';
 interface SheetProps {
   title: string;
   description?: string;
-  icon?: ReactNode;
   onClose: () => void;
   /** Set while showing a step inside the sheet, so Back returns from it first */
   onBack?: () => void;
@@ -32,7 +31,6 @@ interface SheetProps {
 export function Sheet({
   title,
   description,
-  icon,
   onClose,
   onBack,
   locked = false,
@@ -75,30 +73,32 @@ export function Sheet({
       aria-labelledby={titleId}
       onCancel={handleCancel}
       onClose={handleClose}
-      className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-line bg-canvas text-ink shadow-2xl backdrop:bg-black/75 backdrop:backdrop-blur-sm open:flex sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
+      className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[88dvh] w-full max-w-140 flex-col overflow-hidden rounded-t-sheet bg-sheet text-ink backdrop:bg-scrim open:flex open:animate-rise wide:bottom-auto wide:top-1/2 wide:-translate-y-1/2 wide:rounded-sheet wide:open:animate-none"
     >
-      <div className="flex shrink-0 items-center gap-2 border-b border-line py-2 pl-4 pr-2">
-        {onBack ? (
+      <div className="flex shrink-0 items-center gap-2 pb-1.5 pl-5 pr-2 pt-3">
+        {onBack && (
           <IconButton aria-label="Back" onClick={onBack} className="-ml-3">
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft />
           </IconButton>
-        ) : (
-          icon && (
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent-bright">
-              {icon}
-            </div>
-          )
         )}
         <div className="min-w-0 flex-1">
-          <h2 id={titleId} className="text-base font-semibold text-ink">
+          <h2
+            id={titleId}
+            className="text-balance break-words text-heading font-bold leading-tight"
+          >
             {title}
           </h2>
           {description && (
-            <p className="text-xs text-ink-muted">{description}</p>
+            <p className="mt-0.5 text-meta text-ink-muted">{description}</p>
           )}
         </div>
-        <IconButton aria-label="Close" onClick={onClose} disabled={locked}>
-          <X className="h-5 w-5" />
+        <IconButton
+          aria-label="Close"
+          onClick={onClose}
+          disabled={locked}
+          className="self-start"
+        >
+          <X />
         </IconButton>
       </div>
       {children}
@@ -116,7 +116,8 @@ export function SheetBody({
 }) {
   return (
     <div
-      className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 ${className}`}
+      data-scroll-area
+      className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(16px+var(--safe-b))] pt-1 ${className}`}
     >
       {children}
     </div>
@@ -126,7 +127,7 @@ export function SheetBody({
 /** Actions that stay visible at the bottom of a sheet. */
 export function SheetFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line bg-canvas px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-5 pb-[calc(12px+var(--safe-b))] pt-3">
       {children}
     </div>
   );
