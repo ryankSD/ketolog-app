@@ -1,4 +1,5 @@
 import { toLocalDateKey } from '../client-utils';
+import { DEFAULT_FAVORITE_TAPS } from '../favorite-taps';
 import { calculateNetCarbs } from '../nutrition';
 import type { DayNutritionTotals, ParseFoodRequest } from '../api-client';
 import {
@@ -174,6 +175,7 @@ let backup: AppBackupPayload = {
   targets: DEFAULT_DAILY_TARGETS,
   recipesFolder: { id: 'demo-folder', name: 'Keto recipes' },
   saveMealPhotos: false,
+  favoriteTaps: DEFAULT_FAVORITE_TAPS,
   favorites: FAVORITES.map(({ time: _time, ...item }, i) => ({
     ...item,
     id: `demo-fav-${i}`,

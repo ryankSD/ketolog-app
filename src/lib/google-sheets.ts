@@ -1,3 +1,4 @@
+import { readFavoriteTaps } from './favorite-taps';
 import {
   GOOGLE_DRIVE_BASE_URL,
   GOOGLE_FOLDER_MIME,
@@ -607,6 +608,7 @@ export async function readAppBackupFromDrive(
       targets: parsed.targets,
       recipesFolder: parsed.recipesFolder ?? null,
       saveMealPhotos: Boolean(parsed.saveMealPhotos),
+      favoriteTaps: readFavoriteTaps(parsed.favoriteTaps),
       favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
     };
   } catch {

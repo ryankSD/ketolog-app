@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type SelectHTMLAttributes,
 } from 'react';
-import { Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 
 /** The box every field shares. Its label sits inside, above the value. */
 export const FIELD_BOX =
@@ -114,6 +114,74 @@ export function NumberField({
         className={INPUT}
       />
     </Labelled>
+  );
+}
+
+interface StepperFieldProps {
+  label: string;
+  /** Always above zero, except while the field is being retyped */
+  value: number;
+  onChange: (value: number) => void;
+  className?: string;
+}
+
+const STEP_BUTTON =
+  'grid w-12 shrink-0 place-items-center text-ink transition-colors duration-100 active:bg-line disabled:opacity-40 focus-visible:-outline-offset-3';
+
+/** An amount that goes up or down by 1, or takes any decimal typed in. */
+export function StepperField({
+  label,
+  value,
+  onChange,
+  className = '',
+}: StepperFieldProps) {
+  const [text, setText] = useState(String(value));
+  if (parseAmount(text) !== value) setText(String(value));
+
+  // Rounded so 3.2 - 1 is 2.2 and not 2.2000000000000002
+  const step = (by: number) =>
+    onChange(Math.round((value + by) * 1000) / 1000);
+
+  return (
+    <div
+      className={`flex min-h-14 min-w-0 overflow-hidden rounded-control border-[1.5px] border-line bg-field focus-within:border-accent ${className}`}
+    >
+      <label className="min-w-0 flex-1 pb-1 pl-2.5 pt-1.5 phone:pl-3">
+        <span className={FIELD_LABEL}>{label}</span>
+        <input
+          type="number"
+          inputMode="decimal"
+          min="0"
+          step="any"
+          value={text}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => {
+            setText(e.target.value);
+            onChange(parseAmount(e.target.value));
+          }}
+          // Left empty or at zero, it goes back to one
+          onBlur={() => (value > 0 ? setText(String(value)) : onChange(1))}
+          className={INPUT}
+        />
+      </label>
+      <button
+        type="button"
+        aria-label={`${label} down`}
+        disabled={value <= 1}
+        onClick={() => step(-1)}
+        className={`${STEP_BUTTON} border-l border-line`}
+      >
+        <ChevronDown />
+      </button>
+      <button
+        type="button"
+        aria-label={`${label} up`}
+        onClick={() => step(1)}
+        className={`${STEP_BUTTON} border-l border-line`}
+      >
+        <ChevronUp />
+      </button>
+    </div>
   );
 }
 

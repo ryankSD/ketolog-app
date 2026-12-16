@@ -193,7 +193,7 @@ export function LogScreen({
         />
         <QuickFavorites
           favorites={preferences.favorites}
-          onLog={foodLog.quickLog}
+          onLog={(favorite) => app.tapFavorite(favorite, 'bar')}
           onOpenAll={onOpenFavorites}
         />
         <Composer

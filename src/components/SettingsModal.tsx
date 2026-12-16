@@ -23,6 +23,7 @@ import { useDriveSearch } from '@/hooks/use-drive-search';
 import { useDriveWorkspace } from '@/hooks/use-drive-workspace';
 import { LOGIN_URLS, listDriveFolders } from '@/lib/api-client';
 import { computeMacroSplitPercentages } from '@/lib/client-utils';
+import type { FavoriteTap, FavoriteTaps } from '@/lib/favorite-taps';
 import {
   DEFAULT_DAILY_TARGETS,
   type DailyTargets,
@@ -38,6 +39,7 @@ interface SettingsModalProps {
   targets: DailyTargets;
   recipesFolder: DriveFolderConfig | null;
   saveMealPhotos: boolean;
+  favoriteTaps: FavoriteTaps;
   authenticated: boolean;
   driveConnected: boolean;
   driveExpired: boolean;
@@ -46,6 +48,7 @@ interface SettingsModalProps {
   onSave: (targets: DailyTargets) => void;
   onSaveRecipesFolder: (folder: DriveFolderConfig | null) => void;
   onToggleSaveMealPhotos: (enabled: boolean) => void;
+  onChangeFavoriteTaps: (taps: FavoriteTaps) => void;
   onBackupNow: () => Promise<boolean>;
   onRestoreBackup: () => Promise<boolean>;
   onDriveExpired: () => void;
@@ -62,10 +65,49 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+const TAP_CHOICES: Array<{ value: FavoriteTap; label: string }> = [
+  { value: 'review', label: 'Review first' },
+  { value: 'log', label: 'Log right away' },
+];
+
+function TapSetting({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: FavoriteTap;
+  onChange: (value: FavoriteTap) => void;
+}) {
+  return (
+    <fieldset className="mt-3">
+      <legend className="text-meta font-semibold">{label}</legend>
+      <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-control bg-surface p-1">
+        {TAP_CHOICES.map((choice) => (
+          <button
+            key={choice.value}
+            type="button"
+            aria-pressed={value === choice.value}
+            onClick={() => onChange(choice.value)}
+            className={`min-h-12 rounded-control px-2 text-meta font-semibold transition-colors duration-150 ${
+              value === choice.value
+                ? 'bg-accent text-on-accent'
+                : 'text-ink-muted hover:bg-line/60'
+            }`}
+          >
+            {choice.label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function SettingsModal({
   targets,
   recipesFolder,
   saveMealPhotos,
+  favoriteTaps,
   authenticated,
   driveConnected,
   driveExpired,
@@ -74,6 +116,7 @@ export function SettingsModal({
   onSave,
   onSaveRecipesFolder,
   onToggleSaveMealPhotos,
+  onChangeFavoriteTaps,
   onBackupNow,
   onRestoreBackup,
   onDriveExpired,
@@ -297,6 +340,27 @@ export function SettingsModal({
                 {previewSplit.impliedCalories.toLocaleString()} cal.
               </p>
             </section>
+
+            <Section title="Favorites">
+              <p className="mt-1 text-note text-ink-muted">
+                Review first lets you set the servings and time. Log right away
+                saves at the current time, with Undo.
+              </p>
+              <TapSetting
+                label="Tapping a favorite in the bottom bar"
+                value={favoriteTaps.bar}
+                onChange={(bar) =>
+                  onChangeFavoriteTaps({ ...favoriteTaps, bar })
+                }
+              />
+              <TapSetting
+                label="Tapping a favorite in the favorites menu"
+                value={favoriteTaps.menu}
+                onChange={(menu) =>
+                  onChangeFavoriteTaps({ ...favoriteTaps, menu })
+                }
+              />
+            </Section>
 
             <Section title="Recipes folder">
               <p className="mt-1 text-note text-ink-muted">

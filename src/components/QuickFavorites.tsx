@@ -8,7 +8,7 @@ interface QuickFavoritesProps {
   onOpenAll: () => void;
 }
 
-/** One tap logs a favorite. The star opens all of them. */
+/** Favorites within reach. The star opens all of them. */
 export function QuickFavorites({
   favorites,
   onLog,
@@ -26,7 +26,7 @@ export function QuickFavorites({
       </button>
       {favorites.length === 0 ? (
         <p className="self-center pr-3 text-meta text-ink-muted">
-          Favorites you add appear here, ready to log in one tap.
+          Favorites you add appear here, ready to log.
         </p>
       ) : (
         <div

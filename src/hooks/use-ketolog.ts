@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { getAuthStatus } from '@/lib/api-client';
 import { consumeAuthRedirect } from '@/lib/auth-redirect';
 import { makeFavoriteKey } from '@/lib/client-utils';
-import type { NutritionLogEntry } from '@/lib/types';
+import type { FavoriteTaps } from '@/lib/favorite-taps';
+import type { FavoriteFoodItem, NutritionLogEntry } from '@/lib/types';
 import { useAuth } from './use-auth';
 import { useFoodLog } from './use-food-log';
 import { useMealComposer } from './use-meal-composer';
@@ -83,6 +84,12 @@ export function useKetoLog() {
     [favoriteKeys, favorites, restoreFavorites, showToast, toggle]
   );
 
+  /** Opens a favorite to review, or logs it, as set for where it was tapped. */
+  const tapFavorite = (favorite: FavoriteFoodItem, from: keyof FavoriteTaps) => {
+    if (preferences.favoriteTaps[from] === 'log') foodLog.quickLog(favorite);
+    else composer.startFavorite(favorite);
+  };
+
   const signOut = useCallback(async () => {
     await endSession();
     clearLog();
@@ -107,6 +114,7 @@ export function useKetoLog() {
     dismissError,
     sync,
     toggleFavorite,
+    tapFavorite,
     signOut,
     disconnectDrive,
   };

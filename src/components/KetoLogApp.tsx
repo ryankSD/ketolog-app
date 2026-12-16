@@ -84,7 +84,7 @@ export function KetoLogApp() {
           onClose={() => setFavoritesOpen(false)}
           onLog={(favorite) => {
             setFavoritesOpen(false);
-            composer.startFavorite(favorite);
+            app.tapFavorite(favorite, 'menu');
           }}
           onEdit={setFavoriteEditor}
           onRemove={preferences.removeFavorite}
@@ -146,6 +146,7 @@ export function KetoLogApp() {
           targets={preferences.targets}
           recipesFolder={preferences.recipesFolder}
           saveMealPhotos={preferences.saveMealPhotos}
+          favoriteTaps={preferences.favoriteTaps}
           authenticated={auth.status.authenticated}
           driveConnected={auth.status.driveConnected}
           driveExpired={auth.status.driveExpired}
@@ -157,6 +158,7 @@ export function KetoLogApp() {
           }}
           onSaveRecipesFolder={preferences.updateRecipesFolder}
           onToggleSaveMealPhotos={preferences.updateSaveMealPhotos}
+          onChangeFavoriteTaps={preferences.updateFavoriteTaps}
           onBackupNow={() => preferences.backUp()}
           onRestoreBackup={() => preferences.restore(true)}
           onDriveExpired={auth.markDriveExpired}

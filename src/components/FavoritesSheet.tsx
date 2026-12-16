@@ -14,7 +14,6 @@ import { SwipeRow } from './ui/swipe-row';
 interface FavoritesSheetProps {
   favorites: FavoriteFoodItem[];
   onClose: () => void;
-  /** Opens the favorite ready to adjust and save */
   onLog: (favorite: FavoriteFoodItem) => void;
   onEdit: (favorite: FavoriteFoodItem) => void;
   onRemove: (id: string) => void;

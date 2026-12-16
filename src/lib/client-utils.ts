@@ -1,4 +1,9 @@
 import {
+  DEFAULT_FAVORITE_TAPS,
+  readFavoriteTaps,
+  type FavoriteTaps,
+} from './favorite-taps';
+import {
   calculateNetCarbs,
   clampNonNegative,
   normalizeMealType,
@@ -18,6 +23,7 @@ const TARGETS_STORAGE_KEY = 'ketolog_daily_targets_v1';
 const FAVORITES_STORAGE_KEY = 'ketolog_favorites_v1';
 const RECIPES_FOLDER_STORAGE_KEY = 'ketolog_drive_recipes_folder_v1';
 const SAVE_PHOTOS_STORAGE_KEY = 'ketolog_save_meal_photos_v1';
+const FAVORITE_TAPS_STORAGE_KEY = 'ketolog_favorite_taps_v1';
 const LOCAL_CONFIG_UPDATED_AT_KEY = 'ketolog_local_config_updated_at_v1';
 
 export function loadDailyTargets(): DailyTargets {
@@ -349,6 +355,20 @@ export function saveSaveMealPhotos(enabled: boolean): void {
     SAVE_PHOTOS_STORAGE_KEY,
     enabled ? 'true' : 'false'
   );
+}
+
+export function loadFavoriteTaps(): FavoriteTaps {
+  try {
+    return readFavoriteTaps(
+      JSON.parse(readStorage(FAVORITE_TAPS_STORAGE_KEY) ?? 'null')
+    );
+  } catch {
+    return DEFAULT_FAVORITE_TAPS;
+  }
+}
+
+export function saveFavoriteTaps(taps: FavoriteTaps): void {
+  writeStorage(FAVORITE_TAPS_STORAGE_KEY, JSON.stringify(taps));
 }
 
 export function loadLocalConfigUpdatedAt(): number {

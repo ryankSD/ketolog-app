@@ -1,3 +1,5 @@
+import type { FavoriteTaps } from './favorite-taps';
+
 export const MEAL_TYPES = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const;
 
 export type MealType = (typeof MEAL_TYPES)[number];
@@ -157,6 +159,7 @@ export interface AppBackupPayload {
   targets: DailyTargets;
   recipesFolder: DriveFolderConfig | null;
   saveMealPhotos: boolean;
+  favoriteTaps: FavoriteTaps;
   favorites: FavoriteFoodItem[];
 }
 

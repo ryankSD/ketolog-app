@@ -45,7 +45,7 @@ Development-only sample data is in `src/lib/demo/`. Open the dev server with `?d
 1. The remaining numbers can be read at a glance, on a phone, without effort.
 2. Every common action is easy to hit with a thumb.
 3. Each screen has a clear order of importance. Secondary controls don't compete with logging and remaining macros.
-4. Nothing is written to Google Health without the owner seeing it first, except a one-tap favorite.
+4. Nothing is written to Google Health without the owner seeing it first, except a favorite when the owner has set it to log right away.
 5. UI decisions must survive a move to another platform.
 
 ## Accessibility & Inclusion

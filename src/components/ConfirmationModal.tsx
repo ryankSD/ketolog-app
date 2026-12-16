@@ -17,7 +17,7 @@ import {
   type MealType,
   type ParsedFoodItem,
 } from '@/lib/types';
-import { MacroFields } from './MacroFields';
+import { MacroFields, scaleMacros, type MacroValues } from './MacroFields';
 import { Button, IconButton } from './ui/button';
 import { DateTimeFields } from './ui/date-time-fields';
 import { SelectField, TextField } from './ui/field';
@@ -39,6 +39,9 @@ interface EditableDraft extends ParsedFoodItem {
   draftId: number;
   localDateTime: string;
   saveToFavorites: boolean;
+  servings: number;
+  /** Amounts in one serving, unrounded, which `servings` multiplies */
+  perServing: MacroValues;
 }
 
 function toDraft(item: ParsedFoodItem, index: number): EditableDraft {
@@ -47,6 +50,8 @@ function toDraft(item: ParsedFoodItem, index: number): EditableDraft {
     draftId: index,
     localDateTime: isoToLocalDateTimeInput(item.timestamp),
     saveToFavorites: false,
+    servings: 1,
+    perServing: item,
   };
 }
 
@@ -106,6 +111,23 @@ export function ConfirmationModal({
     setDrafts((prev) =>
       prev.map((d) => (d.draftId === id ? { ...d, ...patch } : d))
     );
+
+  const changeServings = (draft: EditableDraft, servings: number) =>
+    updateDraft(draft.draftId, {
+      servings,
+      ...scaleMacros(draft.perServing, servings),
+    });
+
+  /** An amount changed by hand also changes what one serving holds. */
+  const changeMacros = (draft: EditableDraft, patch: Partial<MacroValues>) => {
+    const perServing = { ...draft.perServing };
+    if (draft.servings > 0) {
+      for (const key of Object.keys(patch) as Array<keyof MacroValues>) {
+        perServing[key] = (patch[key] ?? 0) / draft.servings;
+      }
+    }
+    updateDraft(draft.draftId, { ...patch, perServing });
+  };
 
   const removeDraft = (id: number) =>
     setDrafts((prev) => prev.filter((d) => d.draftId !== id));
@@ -211,7 +233,15 @@ export function ConfirmationModal({
 
                 <MacroFields
                   values={item}
-                  onChange={(patch) => updateDraft(item.draftId, patch)}
+                  onChange={(patch) => changeMacros(item, patch)}
+                  servings={
+                    mode === 'favorite'
+                      ? {
+                          value: item.servings,
+                          onChange: (servings) => changeServings(item, servings),
+                        }
+                      : undefined
+                  }
                 >
                   {item.sugarAlcoholsGrams > 0 && (
                     <p className="mt-1 text-caption text-ink-muted">
@@ -259,7 +289,14 @@ export function ConfirmationModal({
           <Button variant="secondary" onClick={onCancel} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" disabled={saving || drafts.length === 0}>
+          <Button
+            type="submit"
+            disabled={
+              saving ||
+              drafts.length === 0 ||
+              drafts.some((d) => d.servings <= 0)
+            }
+          >
             {saving ? (
               <>
                 <Loader2 className="animate-spin" />

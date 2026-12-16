@@ -2,18 +2,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '@/lib/api-client';
 import {
   loadDailyTargets,
+  loadFavoriteTaps,
   loadFavorites,
   loadLocalConfigUpdatedAt,
   loadRecipesFolder,
   loadSaveMealPhotos,
   makeFavoriteKey,
   saveDailyTargets,
+  saveFavoriteTaps,
   saveFavorites,
   saveLocalConfigUpdatedAt,
   saveRecipesFolder,
   saveSaveMealPhotos,
   toFavoriteFoodItem,
 } from '@/lib/client-utils';
+import {
+  DEFAULT_FAVORITE_TAPS,
+  readFavoriteTaps,
+  type FavoriteTaps,
+} from '@/lib/favorite-taps';
 import {
   DEFAULT_DAILY_TARGETS,
   type AppBackupPayload,
@@ -34,6 +41,7 @@ export function usePreferences(driveConnected: boolean) {
     null
   );
   const [saveMealPhotos, setSaveMealPhotos] = useState(false);
+  const [favoriteTaps, setFavoriteTaps] = useState(DEFAULT_FAVORITE_TAPS);
   const [favorites, setFavorites] = useState<FavoriteFoodItem[]>([]);
   const favoritesRef = useRef<FavoriteFoodItem[]>([]);
 
@@ -48,6 +56,7 @@ export function usePreferences(driveConnected: boolean) {
     replaceFavorites(loadFavorites());
     setRecipesFolder(loadRecipesFolder());
     setSaveMealPhotos(loadSaveMealPhotos());
+    setFavoriteTaps(loadFavoriteTaps());
   }, [replaceFavorites]);
 
   const applyBackup = useCallback((backup: AppBackupPayload) => {
@@ -59,6 +68,9 @@ export function usePreferences(driveConnected: boolean) {
     saveRecipesFolder(backup.recipesFolder ?? null);
     setSaveMealPhotos(Boolean(backup.saveMealPhotos));
     saveSaveMealPhotos(Boolean(backup.saveMealPhotos));
+    const taps = readFavoriteTaps(backup.favoriteTaps);
+    setFavoriteTaps(taps);
+    saveFavoriteTaps(taps);
     if (Array.isArray(backup.favorites)) {
       replaceFavorites(backup.favorites);
       saveFavorites(backup.favorites);
@@ -96,13 +108,21 @@ export function usePreferences(driveConnected: boolean) {
         targets,
         recipesFolder,
         saveMealPhotos,
+        favoriteTaps,
         favorites: favoritesRef.current,
         ...override,
         version: 1,
         updatedAt: now,
       });
     },
-    [driveConnected, targets, recipesFolder, saveMealPhotos, upload]
+    [
+      driveConnected,
+      targets,
+      recipesFolder,
+      saveMealPhotos,
+      favoriteTaps,
+      upload,
+    ]
   );
 
   /** Applies the Drive backup if it is newer than this device, or if forced. */
@@ -244,6 +264,15 @@ export function usePreferences(driveConnected: boolean) {
     [backUp]
   );
 
+  const updateFavoriteTaps = useCallback(
+    (next: FavoriteTaps) => {
+      setFavoriteTaps(next);
+      saveFavoriteTaps(next);
+      void backUp({ favoriteTaps: next });
+    },
+    [backUp]
+  );
+
   const favoriteKeys = useMemo(
     () => new Set(favorites.map((f) => makeFavoriteKey(f.foodDisplayName))),
     [favorites]
@@ -253,6 +282,7 @@ export function usePreferences(driveConnected: boolean) {
     targets,
     recipesFolder,
     saveMealPhotos,
+    favoriteTaps,
     favorites,
     favoriteKeys,
     backUp,
@@ -266,6 +296,7 @@ export function usePreferences(driveConnected: boolean) {
     updateTargets,
     updateRecipesFolder,
     updateSaveMealPhotos,
+    updateFavoriteTaps,
   };
 }
 
