@@ -2,9 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  AlertCircle,
   AlertTriangle,
-  ArrowLeft,
   Camera,
   Check,
   CloudDownload,
@@ -18,19 +16,22 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
-  Search,
   Trash2,
   Users,
-  X,
 } from 'lucide-react';
+import { useDriveSearch } from '@/hooks/use-drive-search';
+import { useDriveWorkspace } from '@/hooks/use-drive-workspace';
+import { LOGIN_URLS, listDriveFolders } from '@/lib/api-client';
 import { computeMacroSplitPercentages } from '@/lib/client-utils';
 import {
   DEFAULT_DAILY_TARGETS,
   type DailyTargets,
   type DriveFolderConfig,
-  type DriveFolderItem,
-  type DriveWorkspaceStatus,
 } from '@/lib/types';
+import { Button, ButtonLink, IconButton } from './ui/button';
+import { SearchField, TextField } from './ui/field';
+import { ErrorNotice } from './ui/notice';
+import { Sheet, SheetBody, SheetFooter } from './ui/sheet';
 
 interface SettingsModalProps {
   targets: DailyTargets;
@@ -81,19 +82,32 @@ export function SettingsModal({
   // Inline folder browser state
   const [pickingFolder, setPickingFolder] = useState(false);
   const [folderQuery, setFolderQuery] = useState('');
-  const [folders, setFolders] = useState<DriveFolderItem[]>([]);
-  const [loadingFolders, setLoadingFolders] = useState(false);
-  const [folderError, setFolderError] = useState<string | null>(null);
+  const closeFolderPicker = useCallback(() => setPickingFolder(false), []);
+  const handleFolderSearchExpired = useCallback(() => {
+    onDriveExpired();
+    closeFolderPicker();
+  }, [onDriveExpired, closeFolderPicker]);
+  const {
+    items: folders,
+    loading: loadingFolders,
+    error: folderError,
+    refresh: refreshFolders,
+  } = useDriveSearch({
+    enabled: pickingFolder && driveConnected,
+    query: folderQuery,
+    search: listDriveFolders,
+    onExpired: handleFolderSearchExpired,
+    noun: 'folders',
+  });
 
-  // Managed Drive Workspace & Backup governance state
-  const [workspaceStatus, setWorkspaceStatus] =
-    useState<DriveWorkspaceStatus | null>(null);
-  const [loadingWorkspace, setLoadingWorkspace] = useState(false);
+  const workspace = useDriveWorkspace({
+    enabled: driveConnected && !pickingFolder,
+    onBackUp: onBackupNow,
+    onRestore: onRestoreBackup,
+    onExpired: onDriveExpired,
+  });
   const [confirmDeleteSheet, setConfirmDeleteSheet] = useState(false);
-  const [deletingSheet, setDeletingSheet] = useState(false);
-  const [backupBusy, setBackupBusy] = useState<'backup' | 'restore' | null>(null);
-  const [governanceNotice, setGovernanceNotice] = useState<string | null>(null);
-  const [governanceError, setGovernanceError] = useState<string | null>(null);
+  const deletingSheet = workspace.busy === 'delete';
 
   const previewSplit = computeMacroSplitPercentages({
     calories: Math.max(0, Number(calories) || 0),
@@ -102,140 +116,8 @@ export function SettingsModal({
     netCarbsGrams: Math.max(0, Number(netCarbsGrams) || 0),
   });
 
-  const loadWorkspaceStatus = useCallback(async () => {
-    if (!driveConnected) return;
-    setLoadingWorkspace(true);
-    try {
-      const res = await fetch('/api/drive/workspace', { cache: 'no-store' });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401 && data.code === 'DRIVE_AUTH_EXPIRED') {
-        onDriveExpired();
-        return;
-      }
-      if (res.ok && data.status) {
-        setWorkspaceStatus(data.status as DriveWorkspaceStatus);
-      }
-    } catch {
-      // Non-fatal
-    } finally {
-      setLoadingWorkspace(false);
-    }
-  }, [driveConnected, onDriveExpired]);
-
-  useEffect(() => {
-    if (driveConnected && !pickingFolder) {
-      loadWorkspaceStatus();
-    }
-  }, [driveConnected, pickingFolder, loadWorkspaceStatus]);
-
-  const loadFolders = useCallback(
-    async (searchText: string) => {
-      if (!driveConnected) return;
-      setLoadingFolders(true);
-      setFolderError(null);
-
-      try {
-        const params = new URLSearchParams();
-        if (searchText.trim()) {
-          params.set('q', searchText.trim());
-        }
-        const qs = params.toString();
-        const res = await fetch(`/api/drive/folders${qs ? `?${qs}` : ''}`, {
-          cache: 'no-store',
-        });
-        const data = await res.json().catch(() => ({}));
-
-        if (res.status === 401) {
-          onDriveExpired();
-          setPickingFolder(false);
-          return;
-        }
-
-        if (!res.ok) {
-          setFolderError(
-            data.error ||
-              `Could not load Google Drive folders (HTTP ${res.status}).`
-          );
-          return;
-        }
-
-        setFolders(Array.isArray(data.folders) ? data.folders : []);
-      } catch {
-        setFolderError('Network error while loading Google Drive folders.');
-      } finally {
-        setLoadingFolders(false);
-      }
-    },
-    [driveConnected, onDriveExpired]
-  );
-
-  useEffect(() => {
-    if (!pickingFolder || !driveConnected) return;
-    const timer = window.setTimeout(() => {
-      loadFolders(folderQuery);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [pickingFolder, driveConnected, folderQuery, loadFolders]);
-
-  const handleDeleteSpreadsheet = async () => {
-    setDeletingSheet(true);
-    setGovernanceError(null);
-    setGovernanceNotice(null);
-
-    try {
-      const res = await fetch('/api/drive/workspace', { method: 'DELETE' });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 401) {
-        onDriveExpired();
-        return;
-      }
-      if (!res.ok) {
-        setGovernanceError(
-          data.error || `Could not delete spreadsheet (HTTP ${res.status}).`
-        );
-        return;
-      }
-      setConfirmDeleteSheet(false);
-      if (data.status) {
-        setWorkspaceStatus(data.status as DriveWorkspaceStatus);
-      }
-      setGovernanceNotice(
-        'KetoLog History moved to Google Drive Trash. A fresh sheet will be created automatically on your next sync.'
-      );
-    } catch {
-      setGovernanceError('Network error while deleting KetoLog History.');
-    } finally {
-      setDeletingSheet(false);
-    }
-  };
-
-  const handleManualBackup = async () => {
-    setBackupBusy('backup');
-    setGovernanceError(null);
-    setGovernanceNotice(null);
-    const ok = await onBackupNow();
-    setBackupBusy(null);
-    if (ok) {
-      setGovernanceNotice('Settings & favorites backed up to KetoLog/ketolog-config.json.');
-      loadWorkspaceStatus();
-    } else {
-      setGovernanceError(
-        'Could not write backup. Reconnect Google Drive if you recently added the drive.file scope.'
-      );
-    }
-  };
-
-  const handleManualRestore = async () => {
-    setBackupBusy('restore');
-    setGovernanceError(null);
-    setGovernanceNotice(null);
-    const ok = await onRestoreBackup();
-    setBackupBusy(null);
-    if (ok) {
-      setGovernanceNotice('Restored settings & favorites from Google Drive backup.');
-    } else {
-      setGovernanceError('No KetoLog backup file found in Google Drive yet.');
-    }
+  const handleDeleteSheet = async () => {
+    if (await workspace.deleteSheet()) setConfirmDeleteSheet(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -263,88 +145,48 @@ export function SettingsModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Settings"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+    <Sheet
+      title={pickingFolder ? 'Choose Recipes Folder' : 'Settings'}
+      description={
+        pickingFolder
+          ? 'Includes My Drive, Shared with me, and Shared Drives.'
+          : 'Targets, Google Drive backup, photos & history sheet.'
+      }
+      onClose={onClose}
+      onBack={pickingFolder ? closeFolderPicker : undefined}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-zinc-800 bg-zinc-950 shadow-2xl sm:rounded-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-          <div className="flex items-center gap-2">
-            {pickingFolder && (
-              <button
-                type="button"
-                onClick={() => setPickingFolder(false)}
-                aria-label="Back to settings"
-                className="rounded-lg p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </button>
-            )}
-            <div>
-              <h2 className="text-base font-semibold text-zinc-100">
-                {pickingFolder ? 'Choose Recipes Folder' : 'Settings'}
-              </h2>
-              <p className="text-xs text-zinc-400">
-                {pickingFolder
-                  ? 'Includes My Drive, Shared with me, and Shared Drives.'
-                  : 'Targets, Google Drive backup, photos & history sheet.'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close settings"
-            className="rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
         {pickingFolder ? (
           <>
-            <div className="flex items-center gap-2 border-b border-zinc-800/80 px-4 py-2.5">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-                <input
-                  type="search"
-                  value={folderQuery}
-                  onChange={(e) => setFolderQuery(e.target.value)}
-                  placeholder="Search folders (including shared)..."
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2 pl-9 pr-3 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500 focus:outline-none"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => loadFolders(folderQuery)}
+            <div className="flex items-center gap-2 border-b border-line/80 px-4 py-2.5">
+              <SearchField
+                value={folderQuery}
+                onChange={setFolderQuery}
+                placeholder="Search folders (including shared)..."
+                aria-label="Search Google Drive folders"
+              />
+              <IconButton
+                onClick={() => void refreshFolders()}
                 disabled={loadingFolders}
                 aria-label="Refresh folders"
-                className="rounded-xl border border-zinc-800 bg-zinc-900 p-2 text-zinc-400 transition hover:border-zinc-700 hover:text-zinc-100 disabled:opacity-50"
               >
                 <RefreshCw
-                  className={`h-4 w-4 ${loadingFolders ? 'animate-spin text-sky-400' : ''}`}
+                  className={`h-4 w-4 ${loadingFolders ? 'animate-spin text-accent-bright' : ''}`}
                 />
-              </button>
+              </IconButton>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <SheetBody className="pb-[max(1rem,env(safe-area-inset-bottom))]">
               {folderError && (
-                <div className="mb-3 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-                  <span className="break-words">{folderError}</span>
-                </div>
+                <ErrorNotice className="mb-3">{folderError}</ErrorNotice>
               )}
 
               {loadingFolders && folders.length === 0 ? (
-                <div className="flex items-center justify-center py-10 text-sm text-zinc-400">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-sky-400" />
+                <div className="flex items-center justify-center py-10 text-sm text-ink-muted">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin text-accent-bright" />
                   Loading Google Drive folders...
                 </div>
               ) : folders.length === 0 ? (
-                <div className="py-10 text-center text-xs text-zinc-500">
+                <div className="py-10 text-center text-xs text-ink-subtle">
                   No folders matched
                   {folderQuery.trim() ? ` "${folderQuery.trim()}"` : ''}.
                 </div>
@@ -361,30 +203,30 @@ export function SettingsModal({
                               id: folder.id,
                               name: folder.name,
                             });
-                            setPickingFolder(false);
+                            closeFolderPicker();
                           }}
-                          className={`flex w-full items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-left transition active:scale-[0.99] ${
+                          className={`flex w-full items-center justify-between min-h-14 gap-2.5 rounded-xl border px-3 py-2.5 text-left transition active:scale-[0.99] ${
                             isSelected
-                              ? 'border-sky-500/50 bg-sky-500/10'
-                              : 'border-zinc-800/80 bg-zinc-900/60 hover:border-zinc-700 hover:bg-zinc-900'
+                              ? 'border-accent/50 bg-accent/10'
+                              : 'border-line/80 bg-surface/60 hover:border-line-strong hover:bg-surface'
                           }`}
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
-                            <Folder className="h-4 w-4 shrink-0 text-sky-400" />
+                            <Folder className="h-4 w-4 shrink-0 text-accent-bright" />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <span className="truncate text-sm font-medium text-zinc-100">
+                                <span className="truncate text-sm font-medium text-ink">
                                   {folder.name}
                                 </span>
                                 {folder.shared && (
-                                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">
-                                    <Users className="h-2.5 w-2.5 text-sky-400" />
+                                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-raised px-1.5 py-0.5 text-caption font-medium text-ink-soft">
+                                    <Users className="h-2.5 w-2.5 text-accent-bright" />
                                     Shared
                                   </span>
                                 )}
                               </div>
                               {folder.ownerName && (
-                                <p className="truncate text-[11px] text-zinc-500">
+                                <p className="truncate text-caption text-ink-subtle">
                                   Owner: {folder.ownerName}
                                 </p>
                               )}
@@ -392,12 +234,12 @@ export function SettingsModal({
                           </div>
 
                           {isSelected ? (
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-500/20 px-2 py-0.5 text-[11px] font-medium text-sky-300">
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/20 px-2 py-0.5 text-caption font-medium text-accent-ink">
                               <Check className="h-3 w-3" />
                               Selected
                             </span>
                           ) : (
-                            <span className="shrink-0 text-xs font-medium text-sky-400">
+                            <span className="shrink-0 text-xs font-medium text-accent-bright">
                               Select
                             </span>
                           )}
@@ -407,104 +249,85 @@ export function SettingsModal({
                   })}
                 </ul>
               )}
-            </div>
+            </SheetBody>
           </>
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="flex flex-1 flex-col overflow-hidden"
+            className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="flex-1 space-y-4 overflow-y-auto p-4">
+            <SheetBody className="space-y-4">
               {/* Daily Macro Targets */}
               <div className="grid grid-cols-2 gap-3">
-                <label className="block">
-                  <span className="text-xs font-medium text-zinc-300">
-                    Daily Calories (kcal)
-                  </span>
-                  <input
-                    type="number"
-                    min="500"
-                    max="10000"
-                    step="1"
-                    required
-                    value={calories}
-                    onChange={(e) => setCalories(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm tabular-nums text-zinc-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="text-xs font-medium text-zinc-300">
-                    Daily Fat (g)
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    max="500"
-                    step="1"
-                    required
-                    value={fatGrams}
-                    onChange={(e) => setFatGrams(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm tabular-nums text-zinc-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="text-xs font-medium text-zinc-300">
-                    Daily Protein (g)
-                  </span>
-                  <input
-                    type="number"
-                    min="10"
-                    max="500"
-                    step="1"
-                    required
-                    value={proteinGrams}
-                    onChange={(e) => setProteinGrams(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm tabular-nums text-zinc-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
-
-                <label className="block">
-                  <span className="text-xs font-medium text-zinc-300">
-                    Daily Net Carbs (g)
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    max="200"
-                    step="1"
-                    required
-                    value={netCarbsGrams}
-                    onChange={(e) => setNetCarbsGrams(e.target.value)}
-                    className="mt-1.5 w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm tabular-nums text-zinc-100 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
+                <TextField
+                  label="Daily Calories (kcal)"
+                  type="number"
+                  inputMode="numeric"
+                  min="500"
+                  max="10000"
+                  step="1"
+                  required
+                  value={calories}
+                  onChange={(e) => setCalories(e.target.value)}
+                />
+                <TextField
+                  label="Daily Fat (g)"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max="500"
+                  step="1"
+                  required
+                  value={fatGrams}
+                  onChange={(e) => setFatGrams(e.target.value)}
+                />
+                <TextField
+                  label="Daily Protein (g)"
+                  type="number"
+                  inputMode="numeric"
+                  min="10"
+                  max="500"
+                  step="1"
+                  required
+                  value={proteinGrams}
+                  onChange={(e) => setProteinGrams(e.target.value)}
+                />
+                <TextField
+                  label="Daily Net Carbs (g)"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max="200"
+                  step="1"
+                  required
+                  value={netCarbsGrams}
+                  onChange={(e) => setNetCarbsGrams(e.target.value)}
+                />
               </div>
 
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2.5 text-xs text-zinc-400">
-                <div className="font-medium text-zinc-300 tabular-nums">
+              <div className="rounded-xl border border-line bg-surface/70 px-3 py-2.5 text-xs text-ink-muted">
+                <div className="font-medium text-ink-soft tabular-nums">
                   Macro split: Fat {previewSplit.fatPct}% · Protein{' '}
                   {previewSplit.proteinPct}% · Net Carbs{' '}
                   {previewSplit.netCarbsPct}%
                 </div>
-                <div className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
+                <div className="mt-0.5 text-caption text-ink-subtle tabular-nums">
                   Implied from macros:{' '}
                   {previewSplit.impliedCalories.toLocaleString()} kcal
                 </div>
               </div>
 
               {/* Google Drive Recipes Folder Setting */}
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
+              <div className="rounded-xl border border-line bg-surface/60 p-3">
                 <div className="flex items-center gap-2">
-                  <FolderOpen className="h-4 w-4 text-sky-400" />
-                  <h3 className="text-xs font-semibold text-zinc-200">
+                  <FolderOpen className="h-4 w-4 text-accent-bright" />
+                  <h3 className="text-xs font-semibold text-ink">
                     Google Drive Recipes Folder
                   </h3>
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                <p className="mt-1 text-caption leading-relaxed text-ink-muted">
                   Pick a folder (including shared folders) so saying things like{' '}
-                  <span className="text-zinc-200">
+                  <span className="text-ink">
                     &ldquo;my pizza sauce recipe&rdquo;
                   </span>{' '}
                   automatically finds the right Doc or PDF.
@@ -513,49 +336,45 @@ export function SettingsModal({
                 {!driveConnected ? (
                   <div className="mt-2.5">
                     {authConfigured ? (
-                      <a
-                        href="/api/auth/login?service=drive"
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 transition hover:bg-sky-500 hover:text-zinc-950"
-                      >
+                      <ButtonLink href={LOGIN_URLS.drive} variant="soft" size="sm">
                         <LogIn className="h-3.5 w-3.5" />
                         {driveExpired
                           ? 'Reconnect Google Drive'
                           : 'Connect Google Drive'}
-                      </a>
+                      </ButtonLink>
                     ) : (
-                      <p className="text-[11px] text-amber-300">
+                      <p className="text-caption text-warning-ink">
                         Configure Google OAuth credentials first.
                       </p>
                     )}
                   </div>
                 ) : (
-                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950/80 px-2.5 py-2">
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-line bg-canvas/80 px-2.5 py-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <Folder className="h-4 w-4 shrink-0 text-sky-400" />
-                      <span className="truncate text-xs font-medium text-zinc-200">
+                      <Folder className="h-4 w-4 shrink-0 text-accent-bright" />
+                      <span className="truncate text-xs font-medium text-ink">
                         {recipesFolder
                           ? recipesFolder.name
                           : 'All Drive (no folder set)'}
                       </span>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
+                      <Button
+                        variant="soft"
+                        size="sm"
                         onClick={() => setPickingFolder(true)}
-                        className="rounded-lg bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-300 transition hover:bg-sky-500 hover:text-zinc-950"
                       >
                         {recipesFolder ? 'Change' : 'Choose'}
-                      </button>
+                      </Button>
                       {recipesFolder && (
-                        <button
-                          type="button"
+                        <IconButton
+                          tone="danger"
+                          size="compact"
                           onClick={() => onSaveRecipesFolder(null)}
-                          title="Clear recipes folder"
                           aria-label="Clear recipes folder"
-                          className="rounded-lg p-1 text-zinc-500 transition hover:bg-zinc-800 hover:text-rose-400"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                          <Trash2 className="h-4 w-4" />
+                        </IconButton>
                       )}
                     </div>
                   </div>
@@ -563,30 +382,30 @@ export function SettingsModal({
               </div>
 
               {/* KetoLog Managed Drive Data Folder (Photos, Backup, History Sheet) */}
-              <div className="space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
+              <div className="space-y-2.5 rounded-xl border border-line bg-surface/60 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <FileSpreadsheet className="h-4 w-4 text-sky-400" />
-                    <h3 className="text-xs font-semibold text-zinc-200">
+                    <FileSpreadsheet className="h-4 w-4 text-accent-bright" />
+                    <h3 className="text-xs font-semibold text-ink">
                       KetoLog Drive Data &amp; Backup
                     </h3>
                   </div>
-                  {loadingWorkspace && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
+                  {workspace.loading && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-accent-bright" />
                   )}
                 </div>
 
                 {/* Save Meal Photos Toggle */}
-                <label className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-2">
+                <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-lg border border-line bg-canvas/70 px-2.5 py-2">
                   <div className="flex items-start gap-2">
-                    <Camera className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
+                    <Camera className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-bright" />
                     <div>
-                      <span className="block text-xs font-medium text-zinc-200">
+                      <span className="block text-xs font-medium text-ink">
                         Save meal photos to Google Drive
                       </span>
-                      <span className="block text-[10px] text-zinc-500">
+                      <span className="block text-caption text-ink-subtle">
                         Archives logged photos into{' '}
-                        <code className="font-mono text-zinc-400">
+                        <code className="font-mono text-ink-muted">
                           KetoLog/Meal Photos/
                         </code>
                       </span>
@@ -596,24 +415,24 @@ export function SettingsModal({
                     type="checkbox"
                     checked={saveMealPhotos}
                     onChange={(e) => onToggleSaveMealPhotos(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-zinc-700 bg-zinc-900 accent-sky-500"
+                    className="h-6 w-6 shrink-0 accent-accent"
                   />
                 </label>
 
                 {driveConnected && (
                   <>
                     {/* Settings & Favorites Cloud Backup */}
-                    <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
+                    <div className="rounded-lg border border-line bg-canvas/70 p-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <p className="text-xs font-medium text-zinc-200">
+                          <p className="text-xs font-medium text-ink">
                             Settings &amp; Favorites Backup
                           </p>
-                          <p className="text-[10px] text-zinc-500">
-                            {workspaceStatus?.hasBackup
+                          <p className="text-caption text-ink-subtle">
+                            {workspace.status?.hasBackup
                               ? `Saved in KetoLog/ketolog-config.json${
-                                  workspaceStatus.backupUpdatedAt
-                                    ? ` · ${new Date(workspaceStatus.backupUpdatedAt).toLocaleDateString()}`
+                                  workspace.status.backupUpdatedAt
+                                    ? ` · ${new Date(workspace.status.backupUpdatedAt).toLocaleDateString()}`
                                     : ''
                                 }`
                               : 'Auto-backs up targets, favorites & folder settings to KetoLog/.'}
@@ -621,77 +440,81 @@ export function SettingsModal({
                         </div>
                       </div>
                       <div className="mt-2 flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={handleManualBackup}
-                          disabled={backupBusy !== null}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 transition hover:border-sky-500/40 hover:text-sky-300 disabled:opacity-50"
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="flex-1"
+                          onClick={workspace.backUp}
+                          disabled={workspace.busy !== null}
                         >
-                          {backupBusy === 'backup' ? (
+                          {workspace.busy === 'backup' ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
                           ) : (
-                            <CloudUpload className="h-3 w-3 text-sky-400" />
+                            <CloudUpload className="h-3 w-3 text-accent-bright" />
                           )}
                           Backup Now
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleManualRestore}
-                          disabled={backupBusy !== null}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 transition hover:border-sky-500/40 hover:text-sky-300 disabled:opacity-50"
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="flex-1"
+                          onClick={workspace.restore}
+                          disabled={workspace.busy !== null}
                         >
-                          {backupBusy === 'restore' ? (
+                          {workspace.busy === 'restore' ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
                           ) : (
-                            <CloudDownload className="h-3 w-3 text-sky-400" />
+                            <CloudDownload className="h-3 w-3 text-accent-bright" />
                           )}
                           Restore
-                        </button>
+                        </Button>
                       </div>
                     </div>
 
                     {/* Managed History Spreadsheet + Delete Confirmation */}
-                    <div className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-2.5">
+                    <div className="rounded-lg border border-line bg-canvas/70 p-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-xs font-medium text-zinc-200">
+                          <p className="text-xs font-medium text-ink">
                             KetoLog History Spreadsheet
                           </p>
-                          <p className="text-[10px] text-zinc-500">
-                            {workspaceStatus?.exists
-                              ? `${workspaceStatus.rowCount ?? 0} daily rows · managed automatically`
+                          <p className="text-caption text-ink-subtle">
+                            {workspace.status?.exists
+                              ? `${workspace.status.rowCount ?? 0} daily rows · managed automatically`
                               : 'Auto-created when you sync on the Insights tab.'}
                           </p>
                         </div>
-                        {workspaceStatus?.exists &&
-                          workspaceStatus.spreadsheetUrl && (
-                            <a
-                              href={workspaceStatus.spreadsheetUrl}
+                        {workspace.status?.exists &&
+                          workspace.status.spreadsheetUrl && (
+                            <ButtonLink
+                              variant="soft"
+                              size="sm"
+                              href={workspace.status.spreadsheetUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-500/15 px-2 py-1 text-[11px] font-semibold text-sky-300 hover:bg-sky-500 hover:text-zinc-950"
                             >
                               Open
                               <ExternalLink className="h-3 w-3" />
-                            </a>
+                            </ButtonLink>
                           )}
                       </div>
 
-                      {workspaceStatus?.exists && !confirmDeleteSheet && (
-                        <button
-                          type="button"
+                      {workspace.status?.exists && !confirmDeleteSheet && (
+                        <Button
+                          variant="danger-soft"
+                          size="sm"
+                          className="mt-2"
                           onClick={() => setConfirmDeleteSheet(true)}
-                          className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-medium text-rose-300 transition hover:bg-rose-500/20"
                         >
                           <Trash2 className="h-3 w-3" />
                           Delete History Spreadsheet
-                        </button>
+                        </Button>
                       )}
 
                       {confirmDeleteSheet && (
-                        <div className="mt-2 rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-[11px] text-rose-200">
+                        <div className="mt-2 rounded-lg border border-danger/40 bg-danger/10 p-2.5 text-caption text-danger-ink">
                           <div className="flex items-start gap-1.5">
-                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger-bright" />
                             <p>
                               Move <strong>KetoLog History</strong> to your
                               Google Drive Trash? Your Google Health logs stay
@@ -700,25 +523,25 @@ export function SettingsModal({
                             </p>
                           </div>
                           <div className="mt-2 flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
+                            <Button
+                              variant="secondary"
+                              size="sm"
                               onClick={() => setConfirmDeleteSheet(false)}
                               disabled={deletingSheet}
-                              className="rounded-lg border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-300 hover:bg-zinc-800"
                             >
                               Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleDeleteSpreadsheet}
+                            </Button>
+                            <Button
+                              variant="danger"
+                              size="sm"
+                              onClick={handleDeleteSheet}
                               disabled={deletingSheet}
-                              className="inline-flex items-center gap-1 rounded-lg bg-rose-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
                             >
                               {deletingSheet && (
                                 <Loader2 className="h-3 w-3 animate-spin" />
                               )}
                               Confirm Delete
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       )}
@@ -726,44 +549,34 @@ export function SettingsModal({
                   </>
                 )}
 
-                {governanceNotice && (
-                  <p className="text-[11px] text-sky-300">{governanceNotice}</p>
+                {workspace.notice && (
+                  <p className="text-caption text-accent-ink">{workspace.notice}</p>
                 )}
-                {governanceError && (
-                  <p className="text-[11px] text-rose-300">{governanceError}</p>
+                {workspace.error && (
+                  <p className="text-caption text-danger-ink">{workspace.error}</p>
                 )}
               </div>
-            </div>
+            </SheetBody>
 
-            <div className="flex items-center justify-between border-t border-zinc-800 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-              <button
-                type="button"
+            <SheetFooter>
+              <Button
+                variant="secondary"
+                className="mr-auto"
                 onClick={handleReset}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-zinc-400 transition hover:bg-zinc-900 hover:text-zinc-200"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset Targets
-              </button>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-xl border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-300 transition hover:bg-zinc-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-sm font-semibold text-zinc-950 transition hover:bg-sky-400 active:scale-[0.98]"
-                >
-                  <Save className="h-4 w-4" />
-                  Save
-                </button>
-              </div>
-            </div>
+                <RotateCcw className="h-4 w-4" />
+                Reset
+              </Button>
+              <Button variant="secondary" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button type="submit">
+                <Save className="h-4 w-4" />
+                Save
+              </Button>
+            </SheetFooter>
           </form>
         )}
-      </div>
-    </div>
+    </Sheet>
   );
 }

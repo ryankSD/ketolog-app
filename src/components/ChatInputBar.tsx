@@ -159,7 +159,7 @@ export function ChatInputBar({
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-800/90 bg-zinc-950/95 backdrop-blur-md">
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line/90 bg-canvas/95 backdrop-blur-md">
       {/* Hidden native inputs for direct rear camera vs photo gallery */}
       <input
         ref={cameraInputRef}
@@ -186,17 +186,17 @@ export function ChatInputBar({
           <div
             role="status"
             aria-live="polite"
-            className="mb-2 overflow-hidden rounded-xl border border-sky-500/30 bg-sky-500/10"
+            className="mb-2 overflow-hidden rounded-xl border border-accent/30 bg-accent/10"
           >
-            <div className="h-1 w-full overflow-hidden bg-sky-950/80">
-              <div className="animate-progress-slide h-full w-1/3 rounded-full bg-sky-400" />
+            <div className="h-1 w-full overflow-hidden bg-accent/15">
+              <div className="animate-progress-slide h-full w-1/3 rounded-full bg-accent-bright" />
             </div>
-            <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-sky-200">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-accent-ink">
               <div className="flex min-w-0 items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse text-sky-400" />
+                <Sparkles className="h-3.5 w-3.5 shrink-0 animate-pulse text-accent-bright" />
                 <span className="truncate font-medium">{activeStageText}</span>
               </div>
-              <span className="shrink-0 tabular-nums text-[11px] text-sky-300/80">
+              <span className="shrink-0 tabular-nums text-caption text-accent-ink/80">
                 {elapsedSeconds > 0 ? `${elapsedSeconds}s` : 'Working...'}
               </span>
             </div>
@@ -222,7 +222,7 @@ export function ChatInputBar({
               att.kind === 'image' && att.previewUrl ? (
                 <div
                   key={att.id}
-                  className="relative h-14 w-14 overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900"
+                  className="relative h-20 w-20 overflow-hidden rounded-xl border border-line-strong bg-surface"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -235,19 +235,21 @@ export function ChatInputBar({
                     onClick={() => onRemoveAttachment(att.id)}
                     disabled={parsing}
                     aria-label={`Remove ${att.name}`}
-                    className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-950/85 text-zinc-200 transition hover:bg-rose-500 hover:text-white disabled:opacity-40"
+                    className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1 disabled:opacity-40"
                   >
-                    <X className="h-3 w-3" />
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-canvas/85 text-ink">
+                      <X className="h-4 w-4" />
+                    </span>
                   </button>
                 </div>
               ) : (
                 <div
                   key={att.id}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-200"
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-2.5 text-xs text-ink"
                 >
                   <FileText
                     className={`h-3.5 w-3.5 shrink-0 ${
-                      att.kind === 'drive-doc' ? 'text-sky-400' : 'text-rose-400'
+                      att.kind === 'drive-doc' ? 'text-accent-bright' : 'text-danger-bright'
                     }`}
                   />
                   <span className="max-w-[180px] truncate">{att.name}</span>
@@ -256,17 +258,17 @@ export function ChatInputBar({
                     onClick={() => onRemoveAttachment(att.id)}
                     disabled={parsing}
                     aria-label={`Remove ${att.name}`}
-                    className="ml-0.5 rounded-full p-0.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-40"
+                    className="-mr-2.5 flex h-11 w-10 items-center justify-center text-ink-muted transition hover:text-ink disabled:opacity-40"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
               )
             )}
 
             {processingPhoto && (
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-400">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-400" />
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs text-ink-muted">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-accent-bright" />
                 Preparing photo...
               </div>
             )}
@@ -280,26 +282,26 @@ export function ChatInputBar({
               onSubmit();
             }
           }}
-          className="relative flex items-end gap-1.5 rounded-2xl border border-zinc-800 bg-zinc-900/90 p-1.5 focus-within:border-sky-500/60"
+          className="relative flex items-end rounded-2xl border border-line bg-surface/90 p-1.5 focus-within:border-accent/60"
         >
           {/* Photo (Camera / Gallery) button & popover */}
           <div ref={photoMenuRef} className="relative shrink-0">
             {photoMenuOpen && (
-              <div className="absolute bottom-12 left-0 z-40 w-48 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 p-1 shadow-xl">
+              <div className="absolute bottom-14 left-0 z-40 w-56 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-xl">
                 <button
                   type="button"
                   onClick={() => cameraInputRef.current?.click()}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+                  className="flex w-full items-center gap-2.5 min-h-12 rounded-lg px-3 text-left text-sm font-medium text-ink transition hover:bg-raised"
                 >
-                  <Camera className="h-4 w-4 text-sky-400" />
+                  <Camera className="h-4 w-4 text-accent-bright" />
                   Take Photo (Camera)
                 </button>
                 <button
                   type="button"
                   onClick={() => galleryInputRef.current?.click()}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+                  className="flex w-full items-center gap-2.5 min-h-12 rounded-lg px-3 text-left text-sm font-medium text-ink transition hover:bg-raised"
                 >
-                  <ImageIcon className="h-4 w-4 text-indigo-400" />
+                  <ImageIcon className="h-4 w-4 text-accent-bright" />
                   Choose from Gallery
                 </button>
               </div>
@@ -311,13 +313,13 @@ export function ChatInputBar({
               disabled={parsing || disabled}
               title="Attach photo (label, plate, or recipe)"
               aria-label="Attach photo from camera or gallery"
-              className={`flex h-9 w-9 items-center justify-center rounded-xl transition disabled:opacity-50 ${
+              className={`flex h-12 w-12 items-center justify-center rounded-xl transition disabled:opacity-50 ${
                 photoMenuOpen
-                  ? 'bg-sky-500/20 text-sky-300'
-                  : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
+                  ? 'bg-accent/20 text-accent-ink'
+                  : 'text-ink-muted hover:bg-raised hover:text-ink'
               }`}
             >
-              <Camera className="h-4 w-4" />
+              <Camera className="h-5 w-5" />
             </button>
           </div>
 
@@ -331,13 +333,13 @@ export function ChatInputBar({
             disabled={parsing || disabled}
             title="Pick a Google Doc or PDF recipe from Google Drive"
             aria-label="Pick a recipe from Google Drive"
-            className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-50"
+            className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-50"
           >
-            <FolderOpen className="h-4 w-4" />
+            <FolderOpen className="h-5 w-5" />
             {driveConnected && (
               <span
                 aria-hidden="true"
-                className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-sky-400"
+                className="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-accent-bright"
               />
             )}
           </button>
@@ -345,29 +347,30 @@ export function ChatInputBar({
           <textarea
             ref={textareaRef}
             rows={1}
+            enterKeyHint="send"
             value={value}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={parsing || disabled}
             placeholder={
               attachments.length > 0
-                ? "Optional note (e.g. '1/4 of this', '2 servings', 'at noon')..."
-                : "Log a meal, snap a label/plate, or pick a Drive recipe..."
+                ? 'Add a note, e.g. 1/4 of this'
+                : 'What did you eat?'
             }
             aria-label="Describe what you ate"
-            className="max-h-36 min-h-[36px] flex-1 resize-none bg-transparent py-1.5 pl-1 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none disabled:opacity-50"
+            className="max-h-36 min-h-12 min-w-0 flex-1 resize-none bg-transparent py-3 pl-1 pr-2 text-base text-ink placeholder:text-ink-subtle focus:outline-none disabled:opacity-50"
           />
 
           <button
             type="submit"
             disabled={!canSubmit}
             aria-label="Parse food with Gemini"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500 text-zinc-950 transition hover:bg-sky-400 active:scale-95 disabled:bg-zinc-800 disabled:text-zinc-500"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent text-on-accent transition hover:bg-accent-bright active:scale-95 disabled:bg-raised disabled:text-ink-subtle"
           >
             {parsing ? (
-              <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
+              <Loader2 className="h-4 w-4 animate-spin text-accent-bright" />
             ) : (
-              <ArrowUp className="h-4 w-4 stroke-[2.5]" />
+              <ArrowUp className="h-5 w-5 stroke-[2.5]" />
             )}
           </button>
         </form>

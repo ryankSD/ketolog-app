@@ -39,19 +39,19 @@ const STATUS_STYLES: Record<
   { text: string; bar: string; consumedText: string }
 > = {
   green: {
-    text: 'text-green-400',
-    bar: 'bg-green-500',
-    consumedText: 'text-zinc-200',
+    text: 'text-good',
+    bar: 'bg-good',
+    consumedText: 'text-ink',
   },
   yellow: {
-    text: 'text-yellow-400',
-    bar: 'bg-yellow-400',
-    consumedText: 'text-yellow-200',
+    text: 'text-caution',
+    bar: 'bg-caution',
+    consumedText: 'text-caution',
   },
   red: {
-    text: 'text-red-400',
-    bar: 'bg-red-500',
-    consumedText: 'text-red-300',
+    text: 'text-over',
+    bar: 'bg-over',
+    consumedText: 'text-over',
   },
 };
 
@@ -73,9 +73,9 @@ function MetricCard({
   const styles = STATUS_STYLES[status];
 
   return (
-    <div className="rounded-xl border border-zinc-800/90 bg-zinc-900/90 p-2.5 sm:p-3 shadow-sm">
+    <div className="rounded-xl border border-line/90 bg-surface/90 p-2.5 sm:p-3 shadow-sm">
       {/* Clean macro label only */}
-      <div className="truncate text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+      <div className="truncate text-caption font-semibold uppercase tracking-wider text-ink-muted">
         {label}
       </div>
 
@@ -88,7 +88,7 @@ function MetricCard({
           {formatNumber(isOver ? Math.abs(remaining) : remaining)}
           {unit}
         </span>
-        <span className="text-[10px] text-zinc-500">
+        <span className="text-caption text-ink-subtle">
           {unit ? (isOver ? 'over' : 'left') : isOver ? 'cal over' : 'cal left'}
         </span>
       </div>
@@ -96,7 +96,7 @@ function MetricCard({
       {/* Moving consumed label aligned with the progress bar fill */}
       <div className="relative mt-2.5 h-3.5 w-full">
         <span
-          className={`absolute top-0 whitespace-nowrap text-[10px] font-semibold tabular-nums leading-none transition-all duration-300 ${styles.consumedText}`}
+          className={`absolute top-0 whitespace-nowrap text-caption font-semibold tabular-nums leading-none transition-all duration-300 ${styles.consumedText}`}
           style={{
             left: `${clampedPct}%`,
             transform: `translateX(-${clampedPct}%)`,
@@ -108,7 +108,7 @@ function MetricCard({
       </div>
 
       {/* Progress bar */}
-      <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+      <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-raised">
         <div
           className={`h-full rounded-full transition-all duration-300 ${styles.bar}`}
           style={{ width: `${clampedPct}%` }}
@@ -116,7 +116,7 @@ function MetricCard({
       </div>
 
       {/* Total target aligned to right edge of bar in gray */}
-      <div className="mt-1 text-right text-[10px] font-medium tabular-nums leading-none text-zinc-500">
+      <div className="mt-1 text-right text-caption font-medium tabular-nums leading-none text-ink-subtle">
         {formatNumber(target)}
         {unit}
       </div>

@@ -1,0 +1,79 @@
+import { useCallback, useEffect, useState } from 'react';
+import { getAuthStatus } from '@/lib/api-client';
+import { consumeAuthRedirect } from '@/lib/auth-redirect';
+import { useAuth } from './use-auth';
+import { useFoodLog } from './use-food-log';
+import { useMealComposer } from './use-meal-composer';
+import { usePreferences } from './use-preferences';
+
+/** Everything the app shell needs, with the startup sequence that links it. */
+export function useKetoLog() {
+  const [error, setError] = useState<string | null>(null);
+  const auth = useAuth();
+  const preferences = usePreferences(auth.status.driveConnected);
+  const foodLog = useFoodLog(auth, setError);
+  const composer = useMealComposer(auth, preferences, foodLog, setError);
+
+  const { finishCheck, markHealthExpired, signOut: endSession, signOutDrive } = auth;
+  const { restore } = preferences;
+  const { reload, clear: clearLog } = foodLog;
+  const { openDrivePicker, clearAttachments, clearDriveAttachments } = composer;
+
+  useEffect(() => {
+    const redirect = consumeAuthRedirect();
+    if (redirect.errorMessage) setError(redirect.errorMessage);
+    if (redirect.driveJustConnected) openDrivePicker();
+  }, [openDrivePicker]);
+
+  // Check sign-in once, then load the log and any newer Drive backup
+  useEffect(() => {
+    let active = true;
+
+    async function start() {
+      const result = await getAuthStatus();
+      if (!active) return;
+
+      const status = result.ok ? result.data : null;
+      finishCheck(status);
+      if (!status) return;
+
+      if (status.driveConnected) void restore();
+      if (status.expired) {
+        markHealthExpired(
+          'Your Google Health session expired. Tap Reconnect Google to resume logging.'
+        );
+      } else if (status.authenticated) {
+        await reload();
+      }
+    }
+
+    void start();
+    return () => {
+      active = false;
+    };
+  }, [finishCheck, markHealthExpired, reload, restore]);
+
+  const signOut = useCallback(async () => {
+    await endSession();
+    clearLog();
+    clearAttachments();
+  }, [endSession, clearLog, clearAttachments]);
+
+  const disconnectDrive = useCallback(async () => {
+    await signOutDrive();
+    clearDriveAttachments();
+  }, [signOutDrive, clearDriveAttachments]);
+
+  const dismissError = useCallback(() => setError(null), []);
+
+  return {
+    auth,
+    preferences,
+    foodLog,
+    composer,
+    error,
+    dismissError,
+    signOut,
+    disconnectDrive,
+  };
+}

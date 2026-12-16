@@ -1,4 +1,6 @@
-export type MealType = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK';
+export const MEAL_TYPES = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const;
+
+export type MealType = (typeof MEAL_TYPES)[number];
 
 export interface ParsedFoodItem {
   foodDisplayName: string;

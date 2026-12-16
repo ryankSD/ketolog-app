@@ -4,6 +4,7 @@ import {
   normalizeMealType,
   parseSugarAlcoholTag,
 } from './nutrition';
+import { readStorage, removeStorage, writeStorage } from './storage';
 import {
   DEFAULT_DAILY_TARGETS,
   type DailyTargets,
@@ -22,7 +23,7 @@ const LOCAL_CONFIG_UPDATED_AT_KEY = 'ketolog_local_config_updated_at_v1';
 export function loadDailyTargets(): DailyTargets {
   if (typeof window === 'undefined') return DEFAULT_DAILY_TARGETS;
   try {
-    const raw = window.localStorage.getItem(TARGETS_STORAGE_KEY);
+    const raw = readStorage(TARGETS_STORAGE_KEY);
     if (!raw) return DEFAULT_DAILY_TARGETS;
     const parsed = JSON.parse(raw) as Partial<DailyTargets>;
     return {
@@ -75,12 +76,7 @@ export function computeMacroSplitPercentages(targets: DailyTargets): {
 }
 
 export function saveDailyTargets(targets: DailyTargets): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(TARGETS_STORAGE_KEY, JSON.stringify(targets));
-  } catch {
-    // Ignore storage quota errors
-  }
+  writeStorage(TARGETS_STORAGE_KEY, JSON.stringify(targets));
 }
 
 /**
@@ -245,7 +241,7 @@ export function makeFavoriteKey(name: string): string {
 export function loadFavorites(): FavoriteFoodItem[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+    const raw = readStorage(FAVORITES_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -293,21 +289,16 @@ export function loadFavorites(): FavoriteFoodItem[] {
 }
 
 export function saveFavorites(favorites: FavoriteFoodItem[]): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(
-      FAVORITES_STORAGE_KEY,
-      JSON.stringify(favorites)
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
+  writeStorage(
+    FAVORITES_STORAGE_KEY,
+    JSON.stringify(favorites)
+  );
 }
 
 export function loadRecipesFolder(): DriveFolderConfig | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(RECIPES_FOLDER_STORAGE_KEY);
+    const raw = readStorage(RECIPES_FOLDER_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<DriveFolderConfig>;
     if (
@@ -325,46 +316,36 @@ export function loadRecipesFolder(): DriveFolderConfig | null {
 }
 
 export function saveRecipesFolder(folder: DriveFolderConfig | null): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (!folder) {
-      window.localStorage.removeItem(RECIPES_FOLDER_STORAGE_KEY);
-    } else {
-      window.localStorage.setItem(
-        RECIPES_FOLDER_STORAGE_KEY,
-        JSON.stringify(folder)
-      );
-    }
-  } catch {
-    // Ignore storage quota errors
+  if (!folder) {
+    removeStorage(RECIPES_FOLDER_STORAGE_KEY);
+  } else {
+    writeStorage(
+      RECIPES_FOLDER_STORAGE_KEY,
+      JSON.stringify(folder)
+    );
   }
 }
 
 export function loadSaveMealPhotos(): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    return window.localStorage.getItem(SAVE_PHOTOS_STORAGE_KEY) === 'true';
+    return readStorage(SAVE_PHOTOS_STORAGE_KEY) === 'true';
   } catch {
     return false;
   }
 }
 
 export function saveSaveMealPhotos(enabled: boolean): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(
-      SAVE_PHOTOS_STORAGE_KEY,
-      enabled ? 'true' : 'false'
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
+  writeStorage(
+    SAVE_PHOTOS_STORAGE_KEY,
+    enabled ? 'true' : 'false'
+  );
 }
 
 export function loadLocalConfigUpdatedAt(): number {
   if (typeof window === 'undefined') return 0;
   try {
-    const raw = window.localStorage.getItem(LOCAL_CONFIG_UPDATED_AT_KEY);
+    const raw = readStorage(LOCAL_CONFIG_UPDATED_AT_KEY);
     const num = raw ? Number(raw) : 0;
     return Number.isFinite(num) && num > 0 ? num : 0;
   } catch {
@@ -373,15 +354,10 @@ export function loadLocalConfigUpdatedAt(): number {
 }
 
 export function saveLocalConfigUpdatedAt(timestampMs: number): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(
-      LOCAL_CONFIG_UPDATED_AT_KEY,
-      String(Math.round(timestampMs))
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
+  writeStorage(
+    LOCAL_CONFIG_UPDATED_AT_KEY,
+    String(Math.round(timestampMs))
+  );
 }
 
 export function inferMealTypeForDate(date: Date = new Date()): MealType {

@@ -24,8 +24,9 @@ export const viewport: Viewport = {
   themeColor: '#09090b',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
   viewportFit: 'cover',
+  // Keeps the food input above the on-screen keyboard on Android
+  interactiveWidget: 'resizes-content',
 };
 
 export default function RootLayout({
@@ -35,7 +36,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark">
-      <body className="min-h-dvh bg-zinc-950 text-zinc-100 font-sans selection:bg-sky-500/30 selection:text-sky-200">
+      <body className="min-h-dvh bg-canvas text-ink font-sans selection:bg-accent/30 selection:text-accent-ink">
         {children}
       </body>
     </html>
