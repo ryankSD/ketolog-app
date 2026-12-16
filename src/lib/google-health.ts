@@ -6,7 +6,7 @@ import {
   normalizeTimestamp,
   parseSugarAlcoholTag,
 } from './nutrition';
-import type { NutritionLogEntry, ParsedFoodItem } from './types';
+import type { NutritionLogEntry, OtherNutrient, ParsedFoodItem } from './types';
 
 export const GOOGLE_HEALTH_BASE_URL = 'https://health.googleapis.com/v4';
 const NUTRITION_DATAPOINTS_PATH = '/users/me/dataTypes/nutrition-log/dataPoints';
@@ -25,6 +25,7 @@ export class GoogleHealthApiError extends Error {
 
 interface GoogleHealthQuantity {
   grams?: number;
+  userProvidedUnit?: string;
   kcal?: number;
   value?: number;
 }
@@ -115,6 +116,10 @@ export function buildNutritionLogPayload(item: ParsedFoodItem) {
           nutrient: 'DIETARY_FIBER',
           quantity: { grams: clampNonNegative(item.dietaryFiberGrams) },
         },
+        ...(item.otherNutrients ?? []).map(({ nutrient, grams, unit }) => ({
+          nutrient,
+          quantity: { grams, ...(unit ? { userProvidedUnit: unit } : {}) },
+        })),
       ],
     },
   };
@@ -124,6 +129,25 @@ export function buildNutritionLogPayload(item: ParsedFoodItem) {
 function readOffsetSeconds(offset?: string): number | undefined {
   const match = offset?.match(/^(-?\d+)(?:\.\d+)?s$/);
   return match ? Number(match[1]) : undefined;
+}
+
+/** Everything in an entry besides the protein and fiber the app shows. */
+function readOtherNutrients(nutrients: GoogleHealthNutrient[]): OtherNutrient[] {
+  return nutrients.flatMap(({ nutrient, quantity }) => {
+    if (
+      !nutrient ||
+      !quantity ||
+      nutrient === 'PROTEIN' ||
+      nutrient === 'DIETARY_FIBER' ||
+      nutrient === 'NUTRIENT_UNSPECIFIED'
+    ) {
+      return [];
+    }
+    const unit = quantity.userProvidedUnit;
+    return [
+      { nutrient, grams: readGrams(quantity), ...(unit ? { unit } : {}) },
+    ];
+  });
 }
 
 export function mapDataPointToEntry(
@@ -149,6 +173,7 @@ export function mapDataPointToEntry(
   const totalCarbsGrams = clampNonNegative(readGrams(log.totalCarbohydrate));
 
   const nutrients = Array.isArray(log.nutrients) ? log.nutrients : [];
+  const otherNutrients = readOtherNutrients(nutrients);
   const proteinNutrient = nutrients.find((n) => n.nutrient === 'PROTEIN');
   const fiberNutrient = nutrients.find((n) => n.nutrient === 'DIETARY_FIBER');
 
@@ -175,6 +200,7 @@ export function mapDataPointToEntry(
     dietaryFiberGrams,
     sugarAlcoholsGrams,
     netCarbsGrams,
+    ...(otherNutrients.length > 0 ? { otherNutrients } : {}),
   };
 }
 
@@ -308,12 +334,21 @@ export async function createNutritionLog(
   const payload = buildNutritionLogPayload(item);
   // Google documents the result as an Operation, whose own name is not the
   // entry's. The entry, when included, is in `response`.
-  const created = await googleHealthFetch<
-    GoogleHealthDataPoint & { response?: GoogleHealthDataPoint }
-  >(NUTRITION_DATAPOINTS_PATH, accessToken, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  let created: GoogleHealthDataPoint & { response?: GoogleHealthDataPoint };
+  try {
+    created = await googleHealthFetch(NUTRITION_DATAPOINTS_PATH, accessToken, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    const rejected = error instanceof GoogleHealthApiError && error.status === 400;
+    if (!rejected || !item.otherNutrients?.length) throw error;
+    // An edit has already deleted the old entry, so losing the extra nutrients
+    // is better than losing the food
+    console.error('Saved without extra nutrients, which were rejected:', error);
+    const { otherNutrients: _rejected, ...rest } = item;
+    return createNutritionLog(accessToken, rest);
+  }
 
   const names = [created.response?.name, created.name];
   const name = names.find((n) => n?.includes('/dataPoints/')) ?? '';

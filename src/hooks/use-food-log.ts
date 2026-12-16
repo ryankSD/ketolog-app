@@ -110,11 +110,32 @@ export function useFoodLog(
     setHidden(next);
   }, []);
 
-  // Set after mount so server and browser time zones can't disagree
+  // Set after mount so server and browser time zones can't disagree, and again
+  // on coming back to an app left open past midnight
+  const todayRef = useRef('');
   useEffect(() => {
-    const days = getLast7DayOptions();
-    setDayOptions(days);
-    setSelectedDateKey(days[days.length - 1]?.key || toLocalDateKey(new Date()));
+    const refreshDays = () => {
+      const today = toLocalDateKey(new Date());
+      const previousToday = todayRef.current;
+      if (today === previousToday) return;
+      todayRef.current = today;
+
+      const days = getLast7DayOptions();
+      setDayOptions(days);
+      setSelectedDateKey((selected) =>
+        selected !== previousToday && days.some((d) => d.key === selected)
+          ? selected
+          : today
+      );
+    };
+
+    refreshDays();
+    document.addEventListener('visibilitychange', refreshDays);
+    window.addEventListener('focus', refreshDays);
+    return () => {
+      document.removeEventListener('visibilitychange', refreshDays);
+      window.removeEventListener('focus', refreshDays);
+    };
   }, []);
 
   /**
@@ -200,12 +221,14 @@ export function useFoodLog(
   /**
    * Background copy of a day's totals to the history sheet. Never blocks
    * logging. Sent in order: each update rewrites the sheet, so an older one
-   * finishing last would undo the newer.
+   * finishing last would undo the newer. Skips days before the ones loaded,
+   * whose totals aren't known here.
    */
   const historyQueue = useRef<Promise<unknown>>(Promise.resolve());
   const syncDay = useCallback(
     (dateKey: string) => {
       if (!driveConnected || !dateKey) return;
+      if (dateKey < getLast7DayOptions()[0].key) return;
       const totals = sumDay(
         entriesRef.current.filter((e) => toLocalDateKey(e.timestamp) === dateKey)
       );

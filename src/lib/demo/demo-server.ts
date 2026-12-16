@@ -62,7 +62,14 @@ function food(
   };
 }
 
-const eggs = food('Scrambled eggs in butter with cheddar', 'BREAKFAST', '08:15', 420, 34, 26, 3);
+const eggs: Food = {
+  ...food('Scrambled eggs in butter with cheddar', 'BREAKFAST', '08:15', 420, 34, 26, 3),
+  // As if logged by another app: editing or restoring it must keep these
+  otherNutrients: [
+    { nutrient: 'SODIUM', grams: 0.712, unit: 'MILLIGRAM' },
+    { nutrient: 'SATURATED_FAT', grams: 17.5 },
+  ],
+};
 const salad = food('Grilled chicken Caesar salad, no croutons, extra parmesan', 'LUNCH', '12:15', 610, 42, 48, 7, 4);
 const bar = food('Peanut butter keto bar', 'SNACK', '15:15', 190, 13, 12, 3, 14, 4);
 const ribeye = food('Ribeye with garlic butter', 'DINNER', '19:15', 890, 68, 64, 2);

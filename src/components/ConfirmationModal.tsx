@@ -72,6 +72,7 @@ function toFinalItem(d: EditableDraft): ParsedFoodItem {
       d.dietaryFiberGrams,
       d.sugarAlcoholsGrams
     ),
+    otherNutrients: d.otherNutrients,
   };
 }
 

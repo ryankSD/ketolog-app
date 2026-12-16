@@ -11,6 +11,14 @@ export const MEAL_LABELS: Record<MealType, string> = {
   SNACK: 'Snack',
 };
 
+/** A nutrient the app doesn't show, as Google Health gave it, e.g. SODIUM. */
+export interface OtherNutrient {
+  nutrient: string;
+  grams: number;
+  /** Unit it was entered in, e.g. MILLIGRAM */
+  unit?: string;
+}
+
 export interface ParsedFoodItem {
   foodDisplayName: string;
   timestamp: string;
@@ -24,6 +32,8 @@ export interface ParsedFoodItem {
   dietaryFiberGrams: number;
   sugarAlcoholsGrams: number;
   netCarbsGrams: number;
+  /** Kept so that editing or restoring an entry doesn't lose them */
+  otherNutrients?: OtherNutrient[];
 }
 
 export interface NutritionLogEntry extends ParsedFoodItem {

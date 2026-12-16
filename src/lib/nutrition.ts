@@ -1,4 +1,4 @@
-import type { MealType, ParsedFoodItem } from './types';
+import type { MealType, OtherNutrient, ParsedFoodItem } from './types';
 
 const SA_TAG_REGEX = /\s*\[SA:(\d+(?:\.\d+)?)g\]\s*/i;
 const VALID_MEAL_TYPES: readonly MealType[] = [
@@ -95,6 +95,27 @@ export function normalizeTimestamp(value: unknown): string {
   return new Date().toISOString();
 }
 
+const ENUM_NAME = /^[A-Z][A-Z0-9_]*$/;
+
+/** Not rounded like the macros: a gram of sodium is a lot. */
+function sanitizeOtherNutrients(raw: unknown): OtherNutrient[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as Array<Partial<OtherNutrient> | null>).flatMap((n) => {
+    if (typeof n?.nutrient !== 'string' || !ENUM_NAME.test(n.nutrient)) return [];
+    if (typeof n.grams !== 'number' || !(n.grams >= 0 && n.grams <= 100000)) {
+      return [];
+    }
+    const hasUnit = typeof n.unit === 'string' && ENUM_NAME.test(n.unit);
+    return [
+      {
+        nutrient: n.nutrient,
+        grams: n.grams,
+        ...(hasUnit ? { unit: n.unit } : {}),
+      },
+    ];
+  });
+}
+
 export function sanitizeParsedFoodItem(raw: Partial<ParsedFoodItem>): ParsedFoodItem {
   const timestamp = normalizeTimestamp(raw.timestamp);
   const { displayName, sugarAlcoholsGrams: tagSA } = parseSugarAlcoholTag(
@@ -113,6 +134,7 @@ export function sanitizeParsedFoodItem(raw: Partial<ParsedFoodItem>): ParsedFood
     dietaryFiberGrams,
     sugarAlcoholsGrams
   );
+  const otherNutrients = sanitizeOtherNutrients(raw.otherNutrients);
   const rawOffset = Number(raw.utcOffsetSeconds);
   const utcOffsetSeconds =
     Number.isFinite(rawOffset) && rawOffset >= -43200 && rawOffset <= 50400
@@ -131,5 +153,6 @@ export function sanitizeParsedFoodItem(raw: Partial<ParsedFoodItem>): ParsedFood
     dietaryFiberGrams,
     sugarAlcoholsGrams,
     netCarbsGrams,
+    ...(otherNutrients.length > 0 ? { otherNutrients } : {}),
   };
 }

@@ -41,4 +41,4 @@
 ## 3. Delete & Edit Entries
 - **Important:** Anonymous food logs cannot be edited in place, and direct HTTP `DELETE` requests to individual data point URIs return `404 Not Found`.
 - **Delete:** Always use the `batchDelete` method on `nutrition-log/dataPoints:batchDelete` passing the `dataPoint` resource `name` (`users/{user}/dataTypes/nutrition-log/dataPoints/{id}`).
-- **Edit:** Implement as `batchDelete` on the old entry followed by `POST` with the updated payload.
+- **Edit:** Implement as `batchDelete` on the old entry followed by `POST` with the updated payload. Carry over every item in `nutrients` that the app doesn't show (`otherNutrients`, e.g. `SODIUM`), or it is lost. The same applies to restoring a deleted entry.

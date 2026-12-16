@@ -238,6 +238,7 @@ export function useMealComposer(
           dietaryFiberGrams: entry.dietaryFiberGrams,
           sugarAlcoholsGrams: entry.sugarAlcoholsGrams,
           netCarbsGrams: entry.netCarbsGrams,
+          otherNutrients: entry.otherNutrients,
         },
       ],
     });
@@ -318,7 +319,9 @@ export function useMealComposer(
       setInput('');
       setAttachments([]);
     }
-    await foodLog.refreshAfterSave(items.map((item) => item.timestamp));
+    // An edit can move a food, which changes the day it came from too
+    const changed = editingName ? [...review.items, ...items] : items;
+    await foodLog.refreshAfterSave(changed.map((item) => item.timestamp));
     setSaving(false);
   };
 
