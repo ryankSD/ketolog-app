@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import * as api from '@/lib/api-client';
 import {
   createDateForLocalKey,
+  favoriteToFoodItem,
   getLocalIsoWithOffset,
   getUtcOffsetSeconds,
   inferMealTypeForDate,
@@ -9,6 +10,7 @@ import {
 import { compressImageFile } from '@/lib/image-utils';
 import type {
   DriveFileItem,
+  FavoriteFoodItem,
   MatchedDriveFile,
   MediaAttachment,
   NutritionLogEntry,
@@ -23,7 +25,7 @@ const MAX_DRIVE_FILES = 3;
 
 /** The entry being reviewed before it is saved. */
 export interface EntryReview {
-  mode: 'create' | 'edit' | 'manual';
+  mode: 'create' | 'edit' | 'manual' | 'favorite';
   items: ParsedFoodItem[];
   editingResourceName?: string;
   matchedDriveFiles?: MatchedDriveFile[];
@@ -210,6 +212,15 @@ export function useMealComposer(
     });
   };
 
+  /** Opens a favorite to adjust the amount, meal or time before saving. */
+  const startFavorite = (favorite: FavoriteFoodItem) => {
+    setReviewError(null);
+    setReview({
+      mode: 'favorite',
+      items: [favoriteToFoodItem(favorite, foodLog.selectedDateKey)],
+    });
+  };
+
   const startEdit = (entry: NutritionLogEntry) => {
     setReviewError(null);
     setReview({
@@ -301,7 +312,8 @@ export function useMealComposer(
 
     preferences.upsertFavorites(itemsToFavorite);
     setReview(null);
-    if (!editingName) {
+    // Only a meal described in the bar uses up what was typed there
+    if (review.mode === 'create') {
       archivePhotos(items[0]);
       setInput('');
       setAttachments([]);
@@ -329,6 +341,7 @@ export function useMealComposer(
     clearDriveAttachments,
     parse,
     startManualEntry,
+    startFavorite,
     startEdit,
     cancelReview,
     confirmReview,

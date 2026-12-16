@@ -8,20 +8,25 @@ import {
 } from 'lucide-react';
 import { useDockHeight } from '@/hooks/use-dock-height';
 import type { KetoLog } from '@/hooks/use-ketolog';
-import { useOpenMeals } from '@/hooks/use-open-meals';
+import { useLogView } from '@/hooks/use-log-view';
 import { useWaterlineScroll } from '@/hooks/use-waterline-scroll';
-import { makeFavoriteKey, type DayOption } from '@/lib/client-utils';
-import { groupMeals } from '@/lib/meals';
+import {
+  formatEntryTime,
+  formatNumber,
+  type DayOption,
+} from '@/lib/client-utils';
+import { sortEntries } from '@/lib/meals';
 import type { NutritionLogEntry } from '@/lib/types';
 import { AppNotices } from './AppNotices';
 import { Composer } from './Composer';
 import { ConnectPrompt } from './ConnectPrompt';
 import { DayStrip } from './DayStrip';
-import { FoodSheet } from './FoodSheet';
-import { MealList } from './MealList';
+import { EntryList } from './EntryList';
+import { LogControls } from './LogControls';
 import { QuickFavorites } from './QuickFavorites';
 import { TopBar } from './TopBar';
 import { IconButton } from './ui/button';
+import { ConfirmSheet } from './ui/confirm-sheet';
 import { Waterline } from './Waterline';
 
 interface LogScreenProps {
@@ -46,14 +51,17 @@ export function LogScreen({
 }: LogScreenProps) {
   const { auth, preferences, foodLog, composer } = app;
   const { selectedDay, dayEntries, loaded } = foodLog;
-  const [openFood, setOpenFood] = useState<NutritionLogEntry | null>(null);
+  const [deleting, setDeleting] = useState<NutritionLogEntry | null>(null);
 
-  const meals = useMemo(() => groupMeals(dayEntries), [dayEntries]);
-  const { openMeals, toggleMeal } = useOpenMeals(foodLog.selectedDateKey);
+  const { options, sortBy, toggleGroupByMeal } = useLogView();
+  const sortedEntries = useMemo(
+    () => sortEntries(dayEntries, options.sort),
+    [dayEntries, options.sort]
+  );
   const scroll = useWaterlineScroll(
     foodLog.selectedDateKey,
-    dayEntries,
-    openMeals
+    sortedEntries,
+    options
   );
   const dockRef = useDockHeight();
 
@@ -84,7 +92,7 @@ export function LogScreen({
         </p>
       );
     }
-    if (meals.length === 0) {
+    if (sortedEntries.length === 0) {
       return (
         <p className="px-2 py-3.5 text-ink-muted">
           {selectedDay?.isToday
@@ -94,20 +102,22 @@ export function LogScreen({
       );
     }
     return (
-      <MealList
-        meals={meals}
-        openMeals={openMeals}
-        onToggleMeal={toggleMeal}
-        onSelectFood={setOpenFood}
-      />
+      <>
+        <LogControls
+          options={options}
+          onSortBy={sortBy}
+          onToggleGroupByMeal={toggleGroupByMeal}
+        />
+        <EntryList
+          entries={sortedEntries}
+          grouped={options.groupByMeal}
+          favoriteKeys={preferences.favoriteKeys}
+          onEdit={composer.startEdit}
+          onDelete={setDeleting}
+          onToggleFavorite={app.toggleFavorite}
+        />
+      </>
     );
-  };
-
-  /** Closes the food's sheet, then does something with that food. */
-  const closeFoodAnd = (action: (entry: NutritionLogEntry) => void) => () => {
-    if (!openFood) return;
-    setOpenFood(null);
-    action(openFood);
   };
 
   return (
@@ -164,7 +174,7 @@ export function LogScreen({
 
       <main
         ref={scroll.listRef}
-        className="grid auto-rows-max content-start gap-2.5 px-3 pb-[calc(var(--dock-h)+32px)] pt-1.5 wide:col-start-2 wide:row-start-2 wide:overflow-y-auto wide:px-6 wide:pb-5"
+        className="grid auto-rows-max grid-cols-[minmax(0,1fr)] content-start gap-2.5 px-3 pb-[calc(var(--dock-h)+32px)] pt-1.5 wide:col-start-2 wide:row-start-2 wide:overflow-y-auto wide:px-6 wide:pb-5"
       >
         {renderLog()}
       </main>
@@ -200,16 +210,16 @@ export function LogScreen({
         />
       </div>
 
-      {openFood && (
-        <FoodSheet
-          entry={openFood}
-          isFavorite={preferences.favoriteKeys.has(
-            makeFavoriteKey(openFood.foodDisplayName)
-          )}
-          onClose={() => setOpenFood(null)}
-          onEdit={closeFoodAnd(composer.startEdit)}
-          onToggleFavorite={closeFoodAnd(app.toggleFavorite)}
-          onDelete={closeFoodAnd(foodLog.remove)}
+      {deleting && (
+        <ConfirmSheet
+          title="Delete this food?"
+          description={`${deleting.foodDisplayName}, ${formatNumber(deleting.netCarbsGrams)}g net carbs, logged at ${formatEntryTime(deleting.timestamp)}.`}
+          confirmLabel="Delete"
+          onConfirm={() => {
+            foodLog.remove(deleting);
+            setDeleting(null);
+          }}
+          onClose={() => setDeleting(null)}
         />
       )}
     </div>

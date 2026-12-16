@@ -15,7 +15,7 @@ const prefersReducedMotion = () =>
 export function useWaterlineScroll(
   dayKey: string,
   entries: unknown,
-  openMeals: unknown
+  view: unknown
 ) {
   const screenRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLElement>(null);
@@ -86,7 +86,7 @@ export function useWaterlineScroll(
     const isNewDay = lastDayKey.current !== dayKey;
     lastDayKey.current = dayKey;
     moveTo(isNewDay ? Math.min(scrollY.current, getSpan()) : scrollY.current);
-  }, [dayKey, entries, openMeals, getSpan, moveTo]);
+  }, [dayKey, entries, view, getSpan, moveTo]);
 
   useEffect(() => {
     let span = getSpan();

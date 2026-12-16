@@ -10,6 +10,7 @@ import {
   type MealType,
 } from '@/lib/types';
 import { MacroFields, type MacroValues } from './MacroFields';
+import { RemoveFavoriteSheet } from './RemoveFavoriteSheet';
 import { Button } from './ui/button';
 import { SelectField, TextField } from './ui/field';
 import { Sheet, SheetBody, SheetFooter } from './ui/sheet';
@@ -34,6 +35,7 @@ export function FavoriteEditorModal({
   const [foodDisplayName, setFoodDisplayName] = useState(
     favorite?.foodDisplayName ?? ''
   );
+  const [removing, setRemoving] = useState(false);
   const [mealType, setMealType] = useState<MealType>(
     favorite?.mealType ?? 'SNACK'
   );
@@ -72,7 +74,7 @@ export function FavoriteEditorModal({
       description={
         favorite
           ? 'Foods you already logged stay as they are.'
-          : 'A meal or snack you can log in one tap.'
+          : 'A meal or snack you log often.'
       }
       onClose={onCancel}
     >
@@ -105,7 +107,7 @@ export function FavoriteEditorModal({
             <Button
               variant="danger-soft"
               className="w-full"
-              onClick={() => onRemove(favorite.id)}
+              onClick={() => setRemoving(true)}
             >
               <Trash2 />
               Remove from favorites
@@ -123,6 +125,14 @@ export function FavoriteEditorModal({
           </Button>
         </SheetFooter>
       </form>
+
+      {favorite && removing && (
+        <RemoveFavoriteSheet
+          favorite={favorite}
+          onConfirm={() => onRemove(favorite.id)}
+          onClose={() => setRemoving(false)}
+        />
+      )}
     </Sheet>
   );
 }

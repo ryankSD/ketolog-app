@@ -21,26 +21,30 @@
   --font-sans: var(--font-albert-sans), system-ui, sans-serif;
 
   /* Backgrounds */
-  --color-canvas: light-dark(#f6faf9, #0b171c);
-  --color-surface: light-dark(#e8f1f1, #12252d);
-  --color-field: light-dark(#ffffff, #17303a);
-  --color-sheet: light-dark(#f6faf9, #10212a);
+  --color-canvas: light-dark(#f6faf9, #070f13);
+  --color-surface: light-dark(#e8f1f1, #1c3742);
+  --color-field: light-dark(#ffffff, #284a57);
+  --color-sheet: light-dark(#f6faf9, #0d1b21);
   --color-scrim: rgb(0 0 0 / 0.45);
 
-  --color-line: light-dark(#c3d6d8, #28434e);
+  --color-line: light-dark(#c3d6d8, #456370);
+  /* Outlines a card in dark mode, where dim phone screens flatten dark colors */
+  --color-edge: light-dark(transparent, #35535f);
+  /* A control that is switched on, such as the current sort */
+  --color-selected: light-dark(#d3e4e6, #284a57);
 
   --color-ink: light-dark(#0f2b37, #e4f0f2);
-  --color-ink-muted: light-dark(#47636d, #94b0b8);
+  --color-ink-muted: light-dark(#47636d, #abc4cb);
 
   /* Actions, selection and focus */
   --color-accent: light-dark(#1d5b76, #7cc3dd);
-  --color-on-accent: light-dark(#ffffff, #0b171c);
+  --color-on-accent: light-dark(#ffffff, #070f13);
 
   /* Errors, deleting, and the over-limit mark. A text color, not a fill */
   --color-danger: light-dark(#b23723, #ff8f78);
 
   /* The waterline: empty space, the levels, and the bright edge on top */
-  --color-air: light-dark(#c8dde0, #17303a);
+  --color-air: light-dark(#c8dde0, #1c3742);
   --color-water: light-dark(#1d5b76, #2a6f8c);
   --color-water-lip: light-dark(#5a9cb5, #6fbcda);
   --color-goal: light-dark(#2e6f63, #2e7567);

@@ -84,9 +84,10 @@ export function KetoLogApp() {
           onClose={() => setFavoritesOpen(false)}
           onLog={(favorite) => {
             setFavoritesOpen(false);
-            foodLog.quickLog(favorite);
+            composer.startFavorite(favorite);
           }}
           onEdit={setFavoriteEditor}
+          onRemove={preferences.removeFavorite}
           onReorder={preferences.reorderFavorites}
           onCreate={() => setFavoriteEditor('new')}
           onManualEntry={() => {

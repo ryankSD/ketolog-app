@@ -8,16 +8,38 @@ import {
 } from 'react';
 import { Search } from 'lucide-react';
 
-const CONTROL =
-  'min-h-13 w-full rounded-control border-[1.5px] border-line bg-field text-control text-ink focus:border-accent focus:outline-none';
+/** The box every field shares. Its label sits inside, above the value. */
+export const FIELD_BOX =
+  'block min-h-14 min-w-0 rounded-control border-[1.5px] border-line bg-field px-2.5 pb-1 pt-1.5 text-left text-control text-ink focus-within:border-accent phone:px-3';
 
-function Labelled({ label, children }: { label: string; children: ReactNode }) {
+export const FIELD_LABEL =
+  'block truncate text-caption font-medium leading-[1.3] text-ink-muted';
+
+/** Keeps typed and plain text values on one line across a row of fields */
+export const FIELD_VALUE = 'block h-6.5 leading-6.5';
+
+const INPUT = `${FIELD_VALUE} w-full min-w-0 bg-transparent text-control text-ink outline-none`;
+
+function Labelled({
+  label,
+  unit,
+  children,
+}: {
+  label: string;
+  unit?: string;
+  children: ReactNode;
+}) {
   return (
-    <label className="block min-w-0">
-      <span className="mb-1.5 block text-note font-medium text-ink-muted">
-        {label}
-      </span>
-      {children}
+    <label className={FIELD_BOX}>
+      <span className={FIELD_LABEL}>{label}</span>
+      {unit ? (
+        <span className="flex items-baseline gap-1">
+          {children}
+          <span className="text-caption text-ink-muted">{unit}</span>
+        </span>
+      ) : (
+        children
+      )}
     </label>
   );
 }
@@ -27,7 +49,7 @@ type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string };
 export function TextField({ label, className = '', ...props }: TextFieldProps) {
   return (
     <Labelled label={label}>
-      <input className={`${CONTROL} px-3 ${className}`} {...props} />
+      <input className={`${INPUT} ${className}`} {...props} />
     </Labelled>
   );
 }
@@ -39,7 +61,7 @@ type SelectFieldProps = SelectHTMLAttributes<HTMLSelectElement> & {
 export function SelectField({ label, children, ...props }: SelectFieldProps) {
   return (
     <Labelled label={label}>
-      <select className={`${CONTROL} px-2.5`} {...props}>
+      <select className={`${INPUT} appearance-none bg-field`} {...props}>
         {children}
       </select>
     </Labelled>
@@ -57,6 +79,8 @@ interface NumberFieldProps {
   onChange: (value: number) => void;
   /** Whole numbers only, e.g. calories */
   whole?: boolean;
+  /** Shown after the amount, e.g. "g" */
+  unit?: string;
 }
 
 /**
@@ -68,12 +92,13 @@ export function NumberField({
   value,
   onChange,
   whole = false,
+  unit,
 }: NumberFieldProps) {
   const [text, setText] = useState(String(value));
   if (parseAmount(text) !== value) setText(String(value));
 
   return (
-    <Labelled label={label}>
+    <Labelled label={label} unit={unit}>
       <input
         type="number"
         inputMode={whole ? 'numeric' : 'decimal'}
@@ -86,7 +111,7 @@ export function NumberField({
           onChange(parseAmount(e.target.value));
         }}
         onBlur={() => setText(String(value))}
-        className={`${CONTROL} px-3 tabular-nums`}
+        className={INPUT}
       />
     </Labelled>
   );
@@ -107,7 +132,7 @@ export function SearchField({ onChange, ...props }: SearchFieldProps) {
       <input
         type="search"
         enterKeyHint="search"
-        className={`${CONTROL} pl-11 pr-3`}
+        className="min-h-13 w-full rounded-control border-[1.5px] border-line bg-field pl-11 pr-3 text-control text-ink focus:border-accent focus:outline-none"
         onChange={(e) => onChange(e.target.value)}
         {...props}
       />

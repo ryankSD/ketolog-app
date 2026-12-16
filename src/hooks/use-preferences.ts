@@ -165,6 +165,23 @@ export function usePreferences(driveConnected: boolean) {
     [changeFavorites]
   );
 
+  /** Puts back favorites removed since `before`, where they were. */
+  const restoreFavorites = useCallback(
+    (before: FavoriteFoodItem[], keys: string[]) =>
+      changeFavorites((prev) => {
+        const next = [...prev];
+        before.forEach((fav, i) => {
+          const key = makeFavoriteKey(fav.foodDisplayName);
+          const exists = next.some(
+            (f) => makeFavoriteKey(f.foodDisplayName) === key
+          );
+          if (keys.includes(key) && !exists) next.splice(i, 0, fav);
+        });
+        return next;
+      }),
+    [changeFavorites]
+  );
+
   const removeFavorite = useCallback(
     (id: string) => changeFavorites((prev) => prev.filter((f) => f.id !== id)),
     [changeFavorites]
@@ -242,6 +259,7 @@ export function usePreferences(driveConnected: boolean) {
     restore,
     upsertFavorites,
     toggleFavorite,
+    restoreFavorites,
     removeFavorite,
     reorderFavorites,
     saveFavorite,

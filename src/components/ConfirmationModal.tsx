@@ -19,12 +19,13 @@ import {
 } from '@/lib/types';
 import { MacroFields } from './MacroFields';
 import { Button, IconButton } from './ui/button';
+import { DateTimeFields } from './ui/date-time-fields';
 import { SelectField, TextField } from './ui/field';
 import { Notice } from './ui/notice';
 import { Sheet, SheetBody, SheetFooter } from './ui/sheet';
 
 interface ConfirmationModalProps {
-  mode: 'create' | 'edit' | 'manual';
+  mode: 'create' | 'edit' | 'manual' | 'favorite';
   initialItems: ParsedFoodItem[];
   matchedDriveFiles?: MatchedDriveFile[];
   favoriteKeys: Set<string>;
@@ -72,6 +73,7 @@ function toFinalItem(d: EditableDraft): ParsedFoodItem {
 function getTitle(mode: ConfirmationModalProps['mode'], count: number): string {
   if (mode === 'edit') return 'Edit food';
   if (mode === 'manual') return 'Enter food by hand';
+  if (mode === 'favorite') return 'Log favorite';
   return count > 1 ? `Review ${count} foods` : 'Review before saving';
 }
 
@@ -124,7 +126,9 @@ export function ConfirmationModal({
       description={
         mode === 'manual'
           ? 'Saves to Google Health.'
-          : 'Check the numbers, then save to Google Health.'
+          : mode === 'favorite'
+            ? undefined
+            : 'Check the numbers, then save to Google Health.'
       }
       onClose={onCancel}
       locked={saving}
@@ -152,7 +156,10 @@ export function ConfirmationModal({
             return (
               <div
                 key={item.draftId}
-                className="space-y-3.5 rounded-panel bg-surface p-3.5"
+                className={`space-y-2 ${
+                  // One food needs no box of its own
+                  initialItems.length > 1 ? 'rounded-panel bg-surface p-3' : ''
+                }`}
               >
                 <div className="flex items-end gap-1">
                   <div className="min-w-0 flex-1">
@@ -179,7 +186,12 @@ export function ConfirmationModal({
                   )}
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-[2fr_3fr]">
+                <DateTimeFields
+                  value={item.localDateTime}
+                  onChange={(localDateTime) =>
+                    updateDraft(item.draftId, { localDateTime })
+                  }
+                >
                   <SelectField
                     label="Meal"
                     value={item.mealType}
@@ -195,18 +207,7 @@ export function ConfirmationModal({
                       </option>
                     ))}
                   </SelectField>
-                  <TextField
-                    label="Date and time"
-                    type="datetime-local"
-                    required
-                    value={item.localDateTime}
-                    onChange={(e) =>
-                      updateDraft(item.draftId, {
-                        localDateTime: e.target.value,
-                      })
-                    }
-                  />
-                </div>
+                </DateTimeFields>
 
                 <MacroFields
                   values={item}
@@ -223,30 +224,32 @@ export function ConfirmationModal({
                   )}
                 </MacroFields>
 
-                <button
-                  type="button"
-                  aria-pressed={item.saveToFavorites}
-                  onClick={() =>
-                    updateDraft(item.draftId, {
-                      saveToFavorites: !item.saveToFavorites,
-                    })
-                  }
-                  className="flex min-h-13 w-full items-center justify-between gap-3 rounded-control bg-field px-3.5 text-left text-meta font-semibold transition duration-150 active:scale-[0.98]"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Star
-                      className={`h-5 w-5 shrink-0 ${
-                        item.saveToFavorites
-                          ? 'fill-current text-accent'
-                          : 'text-ink-muted'
-                      }`}
-                    />
-                    {getFavoriteLabel(item.saveToFavorites, isFavorite)}
-                  </span>
-                  <span className="text-ink-muted">
-                    {item.saveToFavorites ? 'On' : 'Off'}
-                  </span>
-                </button>
+                {mode !== 'favorite' && (
+                  <button
+                    type="button"
+                    aria-pressed={item.saveToFavorites}
+                    onClick={() =>
+                      updateDraft(item.draftId, {
+                        saveToFavorites: !item.saveToFavorites,
+                      })
+                    }
+                    className="flex min-h-12 w-full items-center justify-between gap-3 rounded-control bg-field px-3 text-left text-meta font-semibold transition duration-150 active:scale-[0.98]"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <Star
+                        className={`h-5 w-5 shrink-0 ${
+                          item.saveToFavorites
+                            ? 'fill-current text-accent'
+                            : 'text-ink-muted'
+                        }`}
+                      />
+                      {getFavoriteLabel(item.saveToFavorites, isFavorite)}
+                    </span>
+                    <span className="text-ink-muted">
+                      {item.saveToFavorites ? 'On' : 'Off'}
+                    </span>
+                  </button>
+                )}
               </div>
             );
           })}

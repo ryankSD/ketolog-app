@@ -31,7 +31,7 @@ export const viewport: Viewport = {
   // Matches --color-air, the top bar's color
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#c8dde0' },
-    { media: '(prefers-color-scheme: dark)', color: '#17303a' },
+    { media: '(prefers-color-scheme: dark)', color: '#1c3742' },
   ],
   colorScheme: 'light dark',
   width: 'device-width',

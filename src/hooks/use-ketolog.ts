@@ -19,7 +19,13 @@ export function useKetoLog() {
   const composer = useMealComposer(auth, preferences, foodLog, setError);
 
   const { finishCheck, markHealthExpired, signOut: endSession, signOutDrive } = auth;
-  const { restore, favoriteKeys, toggleFavorite: toggle } = preferences;
+  const {
+    restore,
+    favorites,
+    favoriteKeys,
+    toggleFavorite: toggle,
+    restoreFavorites,
+  } = preferences;
   const { reload, clear: clearLog } = foodLog;
   const { openDrivePicker, clearAttachments, clearDriveAttachments } = composer;
 
@@ -63,13 +69,18 @@ export function useKetoLog() {
 
   const toggleFavorite = useCallback(
     (entry: NutritionLogEntry) => {
-      const wasFavorite = favoriteKeys.has(
-        makeFavoriteKey(entry.foodDisplayName)
-      );
+      const key = makeFavoriteKey(entry.foodDisplayName);
+      const wasFavorite = favoriteKeys.has(key);
       toggle(entry);
-      showToast(wasFavorite ? 'Removed from favorites' : 'Added to favorites');
+      if (wasFavorite) {
+        showToast('Removed from favorites', () =>
+          restoreFavorites(favorites, [key])
+        );
+      } else {
+        showToast('Added to favorites');
+      }
     },
-    [favoriteKeys, showToast, toggle]
+    [favoriteKeys, favorites, restoreFavorites, showToast, toggle]
   );
 
   const signOut = useCallback(async () => {

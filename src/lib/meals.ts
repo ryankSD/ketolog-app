@@ -1,42 +1,40 @@
 import { sumMacros, type MacroTotals } from './macros';
-import type { MealType, NutritionLogEntry } from './types';
+import { MEAL_TYPES, type MealType, type NutritionLogEntry } from './types';
+
+export type SortField = 'time' | 'netCarbs';
+/** down: newest or highest first. up: oldest or lowest first. */
+export type SortDirection = 'down' | 'up';
+
+export interface LogSort {
+  field: SortField;
+  direction: SortDirection;
+}
 
 export interface Meal {
   type: MealType;
-  /** In the order they were eaten */
   foods: NutritionLogEntry[];
   totals: MacroTotals;
 }
 
-/** A day's entries grouped by meal, latest meal first. */
-export function groupMeals(entries: NutritionLogEntry[]): Meal[] {
-  const byType = new Map<MealType, NutritionLogEntry[]>();
-  const inOrder = [...entries].sort(
-    (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)
+const byNewest = (a: NutritionLogEntry, b: NutritionLogEntry) =>
+  Date.parse(b.timestamp) - Date.parse(a.timestamp);
+
+export function sortEntries(
+  entries: NutritionLogEntry[],
+  { field, direction }: LogSort
+): NutritionLogEntry[] {
+  const sign = direction === 'down' ? 1 : -1;
+  return [...entries].sort((a, b) =>
+    field === 'time'
+      ? sign * byNewest(a, b)
+      : sign * (b.netCarbsGrams - a.netCarbsGrams) || byNewest(a, b)
   );
-  for (const entry of inOrder) {
-    const foods = byType.get(entry.mealType);
-    if (foods) foods.push(entry);
-    else byType.set(entry.mealType, [entry]);
-  }
-  return [...byType]
-    .map(([type, foods]) => ({ type, foods, totals: sumMacros(foods) }))
-    .reverse();
 }
 
-const TIME_FORMAT: Intl.DateTimeFormatOptions = {
-  hour: 'numeric',
-  minute: '2-digit',
-};
-
-/** "8:15 – 8:20 AM", or one time when the meal was eaten all at once. */
-export function formatMealTimes(foods: NutritionLogEntry[]): string {
-  const times = foods.map((f) => new Date(f.timestamp));
-  if (times.length === 0 || times.some((t) => Number.isNaN(t.getTime()))) {
-    return '--:--';
-  }
-  return new Intl.DateTimeFormat([], TIME_FORMAT).formatRange(
-    times[0],
-    times[times.length - 1]
-  );
+/** Splits entries by meal, breakfast first, keeping their order within each. */
+export function groupByMeal(entries: NutritionLogEntry[]): Meal[] {
+  return MEAL_TYPES.map((type) => {
+    const foods = entries.filter((e) => e.mealType === type);
+    return { type, foods, totals: sumMacros(foods) };
+  }).filter((meal) => meal.foods.length > 0);
 }

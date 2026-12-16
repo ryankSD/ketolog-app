@@ -412,3 +412,24 @@ export function toFavoriteFoodItem(
     createdAt: Date.now(),
   };
 }
+
+/** A favorite as a new entry on the given day, at the current time. */
+export function favoriteToFoodItem(
+  fav: FavoriteFoodItem,
+  dateKey: string
+): ParsedFoodItem {
+  const when = createDateForLocalKey(dateKey);
+  return {
+    foodDisplayName: fav.foodDisplayName,
+    timestamp: when.toISOString(),
+    utcOffsetSeconds: getUtcOffsetSeconds(when),
+    mealType: fav.mealType || inferMealTypeForDate(when),
+    calories: fav.calories,
+    totalFatGrams: fav.totalFatGrams,
+    proteinGrams: fav.proteinGrams,
+    totalCarbsGrams: fav.totalCarbsGrams,
+    dietaryFiberGrams: fav.dietaryFiberGrams,
+    sugarAlcoholsGrams: fav.sugarAlcoholsGrams,
+    netCarbsGrams: fav.netCarbsGrams,
+  };
+}

@@ -17,11 +17,11 @@ export interface MacroValues {
 const FIELDS: Array<{ key: keyof MacroValues; label: string; whole?: boolean }> =
   [
     { key: 'calories', label: 'Calories', whole: true },
-    { key: 'proteinGrams', label: 'Protein (g)' },
-    { key: 'totalFatGrams', label: 'Fat (g)' },
-    { key: 'totalCarbsGrams', label: 'Total carbs (g)' },
-    { key: 'dietaryFiberGrams', label: 'Fiber (g)' },
-    { key: 'sugarAlcoholsGrams', label: 'Sugar alc (g)' },
+    { key: 'proteinGrams', label: 'Protein' },
+    { key: 'totalFatGrams', label: 'Fat' },
+    { key: 'totalCarbsGrams', label: 'Total carbs' },
+    { key: 'dietaryFiberGrams', label: 'Fiber' },
+    { key: 'sugarAlcoholsGrams', label: 'Sugar alc' },
   ];
 
 interface MacroFieldsProps {
@@ -41,19 +41,20 @@ export function MacroFields({ values, onChange, children }: MacroFieldsProps) {
 
   return (
     <>
-      <div className="grid grid-cols-3 items-end gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {FIELDS.map(({ key, label, whole }) => (
           <NumberField
             key={key}
             label={label}
             whole={whole}
+            unit={whole ? undefined : 'g'}
             value={values[key]}
             onChange={(value) => onChange({ [key]: value })}
           />
         ))}
       </div>
 
-      <div className="rounded-control bg-ink/5 px-3.5 py-2.5">
+      <div className="rounded-control bg-ink/5 px-3 py-2">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-note">
           <span className="text-ink-muted">
             {formatNumber(values.totalCarbsGrams)}g carbs −{' '}

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '@/lib/api-client';
 import {
-  createDateForLocalKey,
+  favoriteToFoodItem,
   getLast7DayOptions,
   getUtcOffsetSeconds,
-  inferMealTypeForDate,
   makeFavoriteKey,
   toLocalDateKey,
   type DayOption,
@@ -348,21 +347,7 @@ export function useFoodLog(
       if (savingFavorites.current.has(fav.id)) return;
       savingFavorites.current.add(fav.id);
 
-      const when = createDateForLocalKey(selectedDateKey);
-      const item: ParsedFoodItem = {
-        foodDisplayName: fav.foodDisplayName,
-        timestamp: when.toISOString(),
-        utcOffsetSeconds: getUtcOffsetSeconds(when),
-        mealType: fav.mealType || inferMealTypeForDate(when),
-        calories: fav.calories,
-        totalFatGrams: fav.totalFatGrams,
-        proteinGrams: fav.proteinGrams,
-        totalCarbsGrams: fav.totalCarbsGrams,
-        dietaryFiberGrams: fav.dietaryFiberGrams,
-        sugarAlcoholsGrams: fav.sugarAlcoholsGrams,
-        netCarbsGrams: fav.netCarbsGrams,
-      };
-
+      const item = favoriteToFoodItem(fav, selectedDateKey);
       const { id, saved } = addEntry(
         item,
         `${item.foodDisplayName} wasn’t saved.`
