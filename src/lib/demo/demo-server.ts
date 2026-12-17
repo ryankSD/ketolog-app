@@ -193,6 +193,9 @@ let backup: AppBackupPayload = {
 /** Day totals the app has sent to the history sheet */
 const historyPatches = new Map<string, DayNutritionTotals>();
 
+/** Days ago with no food logged: a few misses and one whole week */
+const UNLOGGED_DAYS_AGO = new Set([3, 8, 9, 13, 24, 25, 26, 27, 28, 29, 30, 31]);
+
 function makeHistory(): DailySummaryRow[] {
   return Array.from({ length: 45 }, (_, i) => {
     const day = new Date();
@@ -202,24 +205,38 @@ function makeHistory(): DailySummaryRow[] {
     const patch = historyPatches.get(date);
     const caloriesIn = patch?.caloriesIn ?? Math.round(2200 + wave * 260);
     const caloriesBurned = Math.round(2620 + Math.cos(i * 0.9) * 210);
-    return {
-      date,
+    const food = {
       caloriesIn,
       fatGrams: Math.round(165 + wave * 20),
       proteinGrams: Math.round(130 + Math.cos(i) * 18),
       totalCarbsGrams: Math.round(44 + wave * 14),
       fiberGrams: 16,
       sugarAlcoholsGrams: 4,
-      netCarbsGrams: Math.round(24 + wave * 14),
+      netCarbsGrams: Math.round((i < 12 ? 52 : 24) + wave * 14),
+    };
+    const noFood = {
+      caloriesIn: null,
+      fatGrams: null,
+      proteinGrams: null,
+      totalCarbsGrams: null,
+      fiberGrams: null,
+      sugarAlcoholsGrams: null,
+      netCarbsGrams: null,
+    };
+    const isLogged = patch !== undefined || !UNLOGGED_DAYS_AGO.has(44 - i);
+    return {
+      date,
+      ...(isLogged ? food : noFood),
       hydrationOz: Math.round(82 + Math.cos(i * 0.7) * 14),
       caloriesBurned,
-      calorieDeficit: caloriesBurned - caloriesIn,
+      calorieDeficit: isLogged ? caloriesBurned - caloriesIn : null,
       steps: Math.round(8200 + Math.sin(i * 0.8) * 2600),
       // Gaps are deliberate: real history has days without a weigh-in
       weightLb: i % 6 === 4 ? null : Math.round((192 - i * 0.12 + wave * 0.8) * 10) / 10,
       bodyFatPct: i % 3 === 0 ? Math.round((24 - i * 0.03) * 10) / 10 : null,
       sleepHours: Math.round((7 + Math.cos(i * 1.1) * 0.9) * 10) / 10,
       restingHeartRate: Math.round(59 + Math.sin(i * 0.5) * 3),
+      exerciseCalories: i % 3 === 1 ? Math.round(310 + wave * 90) : null,
       notes: i === 30 ? 'Travel day' : '',
       ...patch,
     };
@@ -373,11 +390,6 @@ export async function demoFetch(
           'Average net carbs were about 24 g a day.',
           'Days with less sleep had slightly higher calories.',
         ],
-        suggestedOverlay: {
-          metrics: ['weightLb', 'netCarbsGrams'],
-          days: 30,
-          reason: 'Weight against net carbs',
-        },
       });
     default:
       return json({ error: `No demo response for ${url.pathname}` }, 404);

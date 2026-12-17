@@ -125,31 +125,14 @@ export interface DailySummaryRow {
   bodyFatPct: number | null;
   sleepHours: number | null;
   restingHeartRate: number | null;
+  /** From workouts only, unlike caloriesBurned */
+  exerciseCalories: number | null;
   notes: string;
 }
-
-export type InsightMetricKey =
-  | 'weightLb'
-  | 'bodyFatPct'
-  | 'netCarbsGrams'
-  | 'caloriesIn'
-  | 'caloriesBurned'
-  | 'calorieDeficit'
-  | 'fatGrams'
-  | 'proteinGrams'
-  | 'hydrationOz'
-  | 'steps'
-  | 'sleepHours'
-  | 'restingHeartRate';
 
 export interface InsightsAskResponse {
   answer: string;
   keyFindings: string[];
-  suggestedOverlay?: {
-    metrics: InsightMetricKey[];
-    days: number;
-    reason: string;
-  };
 }
 
 export interface DriveWorkspaceStatus {

@@ -55,20 +55,6 @@
   --color-over-lip: light-dark(#e58d7b, #f0937f);
   --color-on-water: #ffffff;
 
-  /* Insights chart lines, one per metric */
-  --color-metric-weight: light-dark(#0b79ad, #38bdf8);
-  --color-metric-body-fat: light-dark(#7a5bd6, #a78bfa);
-  --color-metric-net-carbs: light-dark(#c2570c, #fb923c);
-  --color-metric-calories-in: light-dark(#c72d7d, #f472b6);
-  --color-metric-burned: light-dark(#0d8560, #34d399);
-  --color-metric-deficit: light-dark(#0f857a, #2dd4bf);
-  --color-metric-fat: light-dark(#94700a, #facc15);
-  --color-metric-protein: light-dark(#2f6fd0, #60a5fa);
-  --color-metric-hydration: light-dark(#0a8196, #22d3ee);
-  --color-metric-steps: light-dark(#9a47d6, #c084fc);
-  --color-metric-sleep: light-dark(#5a62d8, #818cf8);
-  --color-metric-resting-hr: light-dark(#cf3650, #fb7185);
-
   /* Type. Nothing in the app is smaller than caption (13px) */
   --text-caption: 0.8125rem;
   --text-note: 0.875rem;

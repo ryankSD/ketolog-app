@@ -1,19 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as api from '@/lib/api-client';
-import {
-  buildChartData,
-  filterRowsByRange,
-  findAvailableMetrics,
-  isKnownMetric,
-  toRangeOption,
-  type RangeOption,
-} from '@/lib/insights';
+import { readStorage, writeStorage } from '@/lib/storage';
 import type {
   DailySummaryRow,
   DailyTargets,
-  InsightMetricKey,
   InsightsAskResponse,
 } from '@/lib/types';
+import { buildWeeks } from '@/lib/weeks';
+
+const SYNC_COLLAPSED_STORAGE_KEY = 'ketolog_sync_collapsed_v1';
 
 interface InsightsOptions {
   authenticated: boolean;
@@ -23,7 +18,7 @@ interface InsightsOptions {
   onDriveExpired: () => void;
 }
 
-/** History from the Google Sheet, the chart view, and questions about it. */
+/** History from the Google Sheet, week by week, and questions about it. */
 export function useInsights({
   authenticated,
   driveConnected,
@@ -40,15 +35,11 @@ export function useInsights({
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [syncWarnings, setSyncWarnings] = useState<string[]>([]);
   const [hasScopeGap, setHasScopeGap] = useState(false);
+  // Insights only opens after a tap, so storage is available on first render
+  const [syncCollapsed, setSyncCollapsed] = useState(
+    () => readStorage(SYNC_COLLAPSED_STORAGE_KEY) === 'true'
+  );
   const [error, setError] = useState<string | null>(null);
-
-  const [rangeDays, setRangeDays] = useState<RangeOption>(30);
-  const [selectedMetrics, setSelectedMetrics] = useState<InsightMetricKey[]>([
-    'weightLb',
-    'netCarbsGrams',
-  ]);
-  const [manualNormalize, setManualNormalize] = useState(false);
-  const [showRollingAvg, setShowRollingAvg] = useState(true);
 
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
@@ -122,32 +113,14 @@ export function useInsights({
     );
   };
 
-  const visibleRows = useMemo(
-    () => filterRowsByRange(rows, rangeDays),
-    [rows, rangeDays]
-  );
-
-  const availableMetrics = useMemo(
-    () => findAvailableMetrics(visibleRows),
-    [visibleRows]
-  );
-
-  // Three or more metrics can't share two axes, so they are always normalized
-  const mustNormalize = selectedMetrics.length >= 3;
-  const isNormalized = manualNormalize || mustNormalize;
-
-  const chartData = useMemo(
-    () => buildChartData(visibleRows, selectedMetrics, isNormalized),
-    [visibleRows, selectedMetrics, isNormalized]
-  );
-
-  /** Adds or removes a metric, always keeping at least one. */
-  const toggleMetric = (key: InsightMetricKey) => {
-    setSelectedMetrics((prev) => {
-      if (!prev.includes(key)) return [...prev, key];
-      return prev.length > 1 ? prev.filter((k) => k !== key) : prev;
-    });
+  /** Opens or closes the sync section. Remembered on this device. */
+  const toggleSyncCollapsed = () => {
+    const next = !syncCollapsed;
+    setSyncCollapsed(next);
+    writeStorage(SYNC_COLLAPSED_STORAGE_KEY, String(next));
   };
+
+  const weeks = useMemo(() => buildWeeks(rows), [rows]);
 
   const ask = async (suggested?: string) => {
     const text = (suggested ?? question).trim();
@@ -156,11 +129,7 @@ export function useInsights({
 
     setAsking(true);
     setAskError(null);
-    const result = await api.askInsights(
-      text,
-      visibleRows.length > 0 ? visibleRows : rows,
-      targets
-    );
+    const result = await api.askInsights(text, rows, targets);
     setAsking(false);
 
     if (result.ok) {
@@ -176,17 +145,9 @@ export function useInsights({
     }
   };
 
-  const applySuggestedOverlay = () => {
-    const suggestion = askResult?.suggestedOverlay;
-    if (!suggestion || !Array.isArray(suggestion.metrics)) return;
-    const valid = suggestion.metrics.filter(isKnownMetric);
-    if (valid.length > 0) setSelectedMetrics(valid);
-    setRangeDays(toRangeOption(suggestion.days));
-  };
-
   return {
     rows,
-    visibleRows,
+    weeks,
     spreadsheetUrl,
     sheetExists,
     loading,
@@ -194,26 +155,15 @@ export function useInsights({
     syncMessage,
     syncWarnings,
     hasScopeGap,
+    syncCollapsed,
     error,
-    rangeDays,
-    selectedMetrics,
-    availableMetrics,
-    mustNormalize,
-    isNormalized,
-    showRollingAvg,
-    chartData,
     question,
     asking,
     askError,
     askResult,
     sync,
-    setRangeDays,
-    setSelectedMetrics,
-    toggleMetric,
-    setManualNormalize,
-    setShowRollingAvg,
+    toggleSyncCollapsed,
     setQuestion,
     ask,
-    applySuggestedOverlay,
   };
 }

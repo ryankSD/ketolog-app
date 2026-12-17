@@ -33,9 +33,14 @@ interface CivilDate {
   day: number;
 }
 
-function dateKeyToCivilDate(dateKey: string): CivilDate {
-  const [y, m, d] = dateKey.split('-').map(Number);
-  return { year: y, month: m, day: d };
+/** Google Health's CivilDateTime. Without a time it means midnight. */
+interface CivilDateTime {
+  date?: Partial<CivilDate>;
+}
+
+function dateKeyToCivilDateTime(dateKey: string): { date: CivilDate } {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  return { date: { year, month, day } };
 }
 
 function civilDateToKey(cd?: Partial<CivilDate> | null): string {
@@ -44,9 +49,12 @@ function civilDateToKey(cd?: Partial<CivilDate> | null): string {
   return `${cd.year}-${pad(cd.month)}-${pad(cd.day)}`;
 }
 
+/** Counts calendar days, so a daylight saving change can't skip or repeat one. */
 function getDateKeyOffsetDays(daysAgo: number, timeZone: string): string {
-  const target = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
-  return formatIsoToLocalDateKey(target.toISOString(), timeZone);
+  const today = formatIsoToLocalDateKey(new Date().toISOString(), timeZone);
+  const target = new Date(`${today}T00:00:00Z`);
+  target.setUTCDate(target.getUTCDate() - daysAgo);
+  return target.toISOString().slice(0, 10);
 }
 
 function round1(n: number): number {
@@ -106,29 +114,24 @@ async function runDailyRollUpChunked(
     const endOffset = remainingEndOffset;
 
     const startKey = getDateKeyOffsetDays(startOffset, timeZone);
-    // End date in dailyRollUp is typically exclusive or inclusive; adding +1 day on the latest chunk safely includes today
-    const endDate = new Date(
-      Date.now() - (endOffset - 1) * 24 * 60 * 60 * 1000
-    );
-    const endKey = formatIsoToLocalDateKey(endDate.toISOString(), timeZone);
+    // The end is exclusive, so it is the day after the chunk's last day
+    const endKey = getDateKeyOffsetDays(endOffset - 1, timeZone);
 
     const res = await googleHealthFetch<{
       rollupDataPoints?: Record<string, unknown>[];
-      dataPoints?: Record<string, unknown>[];
     }>(`/users/me/dataTypes/${dataType}/dataPoints:dailyRollUp`, accessToken, {
       method: 'POST',
       body: JSON.stringify({
         range: {
-          startTime: dateKeyToCivilDate(startKey),
-          endTime: dateKeyToCivilDate(endKey),
+          start: dateKeyToCivilDateTime(startKey),
+          end: dateKeyToCivilDateTime(endKey),
         },
         windowSizeDays: 1,
       }),
     });
 
-    const items = res.rollupDataPoints || res.dataPoints || [];
-    if (Array.isArray(items)) {
-      allRollups.push(...items);
+    if (Array.isArray(res.rollupDataPoints)) {
+      allRollups.push(...res.rollupDataPoints);
     }
 
     remainingEndOffset += chunkSpan + 1;
@@ -148,7 +151,7 @@ function extractPointDateKey(
   const civilDate =
     (nested.date as Partial<CivilDate> | undefined) ||
     (dp.date as Partial<CivilDate> | undefined) ||
-    (dp.startTime as Partial<CivilDate> | undefined);
+    (dp.civilStartTime as CivilDateTime | undefined)?.date;
   const fromCivil = civilDateToKey(civilDate);
   if (fromCivil) return fromCivil;
 
@@ -156,9 +159,11 @@ function extractPointDateKey(
   const interval = (nested.interval || dp.interval) as
     | { startTime?: string; endTime?: string }
     | undefined;
+  const sampleTime = nested.sampleTime as
+    | { physicalTime?: string }
+    | undefined;
   const iso =
-    (nested.sampleTime as string | undefined) ||
-    (dp.sampleTime as string | undefined) ||
+    sampleTime?.physicalTime ||
     interval?.endTime ||
     interval?.startTime ||
     (nested.endTime as string | undefined) ||
@@ -224,7 +229,11 @@ export async function collectHealthDailySummaries(
   timeZone = 'UTC'
 ): Promise<SyncHealthMetricsResult> {
   const safeDays = Math.min(30, Math.max(1, Math.round(days)));
-  const cutoffMs = Date.now() - (safeDays + 1) * 24 * 60 * 60 * 1000;
+  // Reads a day more than needed, then drops days before firstDay: the read
+  // starts partway through a day, and its partial totals would replace full ones
+  const readDays = safeDays + 2;
+  const firstDay = getDateKeyOffsetDays(safeDays, timeZone);
+  const cutoffMs = Date.now() - readDays * 24 * 60 * 60 * 1000;
   const cutoffIso = new Date(cutoffMs).toISOString();
 
   const byDate = new Map<string, DailySummaryPatch>();
@@ -262,7 +271,7 @@ export async function collectHealthDailySummaries(
 
   // 1. Nutrition logs (exact Net Carbs including [SA:Xg])
   try {
-    const entries = await listNutritionLogsInRange(accessToken, safeDays + 1);
+    const entries = await listNutritionLogsInRange(accessToken, readDays);
     const nutritionTotals = new Map<
       string,
       {
@@ -355,7 +364,7 @@ export async function collectHealthDailySummaries(
       points = await listGenericDataPoints(
         accessToken,
         'weight',
-        `weight.sample_time >= "${cutoffIso}"`
+        `weight.sample_time.physical_time >= "${cutoffIso}"`
       );
     } catch (e) {
       if (e instanceof GoogleHealthApiError && e.status === 400) {
@@ -402,7 +411,7 @@ export async function collectHealthDailySummaries(
       points = await listGenericDataPoints(
         accessToken,
         'body-fat',
-        `body_fat.sample_time >= "${cutoffIso}"`
+        `body_fat.sample_time.physical_time >= "${cutoffIso}"`
       );
     } catch (e) {
       if (e instanceof GoogleHealthApiError && e.status === 400) {
@@ -450,12 +459,7 @@ export async function collectHealthDailySummaries(
     for (const dp of rollups) {
       const dateKey = extractPointDateKey(dp, 'totalCalories', timeZone);
       if (!dateKey) continue;
-      const kcal = extractNumericDeep(dp, [
-        'totalCalories',
-        'energy',
-        'kcal',
-        'sum',
-      ]);
+      const kcal = extractNumericDeep(dp.totalCalories, ['kcalSum']);
       if (kcal !== null && kcal > 0) {
         getPatch(dateKey).caloriesBurned = Math.round(kcal);
       }
@@ -476,7 +480,7 @@ export async function collectHealthDailySummaries(
     for (const dp of rollups) {
       const dateKey = extractPointDateKey(dp, 'steps', timeZone);
       if (!dateKey) continue;
-      const count = extractNumericDeep(dp, ['steps', 'count', 'sum', 'total']);
+      const count = extractNumericDeep(dp.steps, ['countSum']);
       if (count !== null && count >= 0) {
         getPatch(dateKey).steps = Math.round(count);
       }
@@ -485,7 +489,29 @@ export async function collectHealthDailySummaries(
     handleMetricError('Steps', err);
   }
 
-  // 7. Sleep (reconcile -> sum hours by wake-up date)
+  // 7. Exercise calories (reconcile, so a workout from two sources counts once)
+  try {
+    const points = await listGenericDataPoints(
+      accessToken,
+      'exercise',
+      `exercise.interval.civil_start_time >= "${firstDay}"`,
+      true
+    );
+    for (const dp of points) {
+      const dateKey = extractPointDateKey(dp, 'exercise', timeZone);
+      if (!dateKey) continue;
+      const exercise = (dp.exercise || {}) as Record<string, unknown>;
+      const kcal = extractNumericDeep(exercise.metricsSummary, ['caloriesKcal']);
+      if (kcal !== null && kcal > 0) {
+        const patch = getPatch(dateKey);
+        patch.exerciseCalories = Math.round((patch.exerciseCalories ?? 0) + kcal);
+      }
+    }
+  } catch (err) {
+    handleMetricError('Exercise', err);
+  }
+
+  // 8. Sleep (reconcile -> sum hours by wake-up date)
   try {
     let points: Record<string, unknown>[];
     try {
@@ -543,20 +569,19 @@ export async function collectHealthDailySummaries(
     handleMetricError('Sleep', err);
   }
 
-  // 8. Daily Resting Heart Rate
+  // 9. Daily Resting Heart Rate
   try {
     const points = await listGenericDataPoints(
       accessToken,
       'daily-resting-heart-rate'
     );
-    const minKey = getDateKeyOffsetDays(safeDays, timeZone);
     for (const dp of points) {
       const dateKey = extractPointDateKey(
         dp,
         'dailyRestingHeartRate',
         timeZone
       );
-      if (!dateKey || dateKey < minKey) continue;
+      if (!dateKey) continue;
       const rhrObj = (dp.dailyRestingHeartRate || {}) as Record<string, unknown>;
       const bpm = extractNumericDeep(rhrObj, [
         'beatsPerMinute',
@@ -572,9 +597,9 @@ export async function collectHealthDailySummaries(
     handleMetricError('Resting Heart Rate', err);
   }
 
-  const patches = Array.from(byDate.values()).sort((a, b) =>
-    a.date.localeCompare(b.date)
-  );
+  const patches = Array.from(byDate.values())
+    .filter((patch) => patch.date >= firstDay)
+    .sort((a, b) => a.date.localeCompare(b.date));
 
   return { patches, warnings, hasScopeGap };
 }

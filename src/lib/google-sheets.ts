@@ -33,6 +33,8 @@ export const HISTORY_HEADERS = [
   'Sleep (hrs)',
   'Resting HR',
   'Notes',
+  // Last, so sheets made before it was added keep their columns
+  'Exercise Calories',
 ] as const;
 
 type ManagedRole = 'root' | 'history_sheet' | 'meal_photos' | 'app_backup';
@@ -231,7 +233,7 @@ export async function ensureHistorySpreadsheet(
   }
 
   // 3. Write header row
-  const range = encodeURIComponent(`'${HISTORY_SHEET_TAB}'!A1:Q1`);
+  const range = encodeURIComponent(`'${HISTORY_SHEET_TAB}'!A1:R1`);
   const headerRes = await fetch(
     `${GOOGLE_SHEETS_BASE_URL}/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${range}?valueInputOption=USER_ENTERED`,
     {
@@ -312,6 +314,7 @@ function rowToDailySummary(row: unknown[]): DailySummaryRow | null {
     sleepHours: parseOptionalNumber(row[14]),
     restingHeartRate: parseOptionalNumber(row[15]),
     notes: typeof row[16] === 'string' ? row[16] : '',
+    exerciseCalories: parseOptionalNumber(row[17]),
   };
 }
 
@@ -335,6 +338,7 @@ function dailySummaryToRow(row: DailySummaryRow): Array<string | number> {
     numOrBlank(row.sleepHours),
     numOrBlank(row.restingHeartRate),
     row.notes || '',
+    numOrBlank(row.exerciseCalories),
   ];
 }
 
@@ -342,7 +346,7 @@ export async function readDailyHistoryRows(
   accessToken: string,
   spreadsheetId: string
 ): Promise<DailySummaryRow[]> {
-  const range = encodeURIComponent(`'${HISTORY_SHEET_TAB}'!A2:Q`);
+  const range = encodeURIComponent(`'${HISTORY_SHEET_TAB}'!A2:R`);
   const res = await fetch(
     `${GOOGLE_SHEETS_BASE_URL}/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${range}?valueRenderOption=UNFORMATTED_VALUE`,
     {
@@ -392,6 +396,7 @@ function emptyRow(date: string): DailySummaryRow {
     bodyFatPct: null,
     sleepHours: null,
     restingHeartRate: null,
+    exerciseCalories: null,
     notes: '',
   };
 }
@@ -449,6 +454,10 @@ export async function upsertDailySummaryRows(
         patch.restingHeartRate !== undefined
           ? patch.restingHeartRate
           : base.restingHeartRate,
+      exerciseCalories:
+        patch.exerciseCalories !== undefined
+          ? patch.exerciseCalories
+          : base.exerciseCalories,
       // Always preserve user's manual Notes unless explicitly provided
       notes: patch.notes !== undefined ? patch.notes : base.notes,
     };
@@ -479,7 +488,7 @@ export async function upsertDailySummaryRows(
     values.push(Array(HISTORY_HEADERS.length).fill(''));
   }
 
-  const range = encodeURIComponent(`'${HISTORY_SHEET_TAB}'!A1:Q${values.length}`);
+  const range = encodeURIComponent(`'${HISTORY_SHEET_TAB}'!A1:R${values.length}`);
   const writeRes = await fetch(
     `${GOOGLE_SHEETS_BASE_URL}/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${range}?valueInputOption=USER_ENTERED`,
     {
