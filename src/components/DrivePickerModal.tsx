@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { FileText, FileType2, LogIn, LogOut, RefreshCcw } from 'lucide-react';
+import { FileText, FileType2, Image as ImageIcon, LogIn, LogOut, RefreshCcw } from 'lucide-react';
 import { useDriveSearch } from '@/hooks/use-drive-search';
 import { LOGIN_URLS, listDriveFiles } from '@/lib/api-client';
 import type { DriveFileItem, DriveFolderConfig } from '@/lib/types';
@@ -12,6 +12,16 @@ import { PickerMessage, PickerRow } from './ui/picker';
 import { Sheet, SheetBody } from './ui/sheet';
 
 const GOOGLE_DOC_MIME = 'application/vnd.google-apps.document';
+const DOCX_MIME =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/** "Google Doc", "PDF", "Word file" or "Photo" */
+function fileKind(mimeType: string): string {
+  if (mimeType === GOOGLE_DOC_MIME) return 'Google Doc';
+  if (mimeType === DOCX_MIME) return 'Word file';
+  if (mimeType.startsWith('image/')) return 'Photo';
+  return 'PDF';
+}
 
 const SCOPE =
   'min-h-12 rounded-control px-3.5 text-meta font-semibold transition duration-150';
@@ -78,7 +88,7 @@ export function DrivePickerModal({
   return (
     <Sheet
       title="Recipes"
-      description="Pick a Google Doc or PDF for Gemini to read."
+      description="Pick a recipe for Gemini to read: a Google Doc, PDF, Word file or photo."
       onClose={onClose}
     >
       {!driveConnected ? (
@@ -91,7 +101,7 @@ export function DrivePickerModal({
           <p className="mt-1.5 max-w-prose text-meta text-ink-muted">
             KetoLog uses a separate read-only Google Drive sign-in, so your
             Google Health access stays on its own. Connect to attach recipes
-            from Google Docs or PDFs.
+            from Google Docs, PDFs, Word files and photos.
           </p>
           {authConfigured ? (
             <ButtonLink href={LOGIN_URLS.drive} className="mt-4 w-full">
@@ -154,23 +164,31 @@ export function DrivePickerModal({
             {error && <Notice className="mb-3">{error}</Notice>}
 
             {loading && files.length === 0 ? (
-              <PickerMessage loading>Loading your Docs and PDFs…</PickerMessage>
+              <PickerMessage loading>Loading your recipe files…</PickerMessage>
             ) : files.length === 0 ? (
               <PickerMessage>
-                No Google Docs or PDFs matched
+                No recipe files matched
                 {query.trim() ? ` “${query.trim()}”` : ''}.
               </PickerMessage>
             ) : (
               <ul className="space-y-2">
                 {files.map((file) => {
-                  const isDoc = file.mimeType === GOOGLE_DOC_MIME;
+                  const kind = fileKind(file.mimeType);
                   return (
                     <PickerRow
                       key={file.id}
-                      icon={isDoc ? <FileText /> : <FileType2 />}
+                      icon={
+                        kind === 'Photo' ? (
+                          <ImageIcon />
+                        ) : kind === 'PDF' ? (
+                          <FileType2 />
+                        ) : (
+                          <FileText />
+                        )
+                      }
                       name={file.name}
                       detail={[
-                        isDoc ? 'Google Doc' : 'PDF',
+                        kind,
                         formatModifiedDate(file.modifiedTime),
                       ]
                         .filter(Boolean)

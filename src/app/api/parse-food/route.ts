@@ -114,6 +114,8 @@ const FOOD_PARSER_RESPONSE_SCHEMA: Schema = {
           dietaryFiberGrams: { type: Type.NUMBER },
           sugarAlcoholsGrams: { type: Type.NUMBER },
           netCarbsGrams: { type: Type.NUMBER },
+          recipeId: { type: Type.STRING, nullable: true },
+          servings: { type: Type.NUMBER, nullable: true },
         },
         required: [
           'foodDisplayName',
@@ -143,7 +145,8 @@ const SYSTEM_INSTRUCTION = `You are a keto-accurate multimodal nutrition parser.
 7. Do NOT include any [SA:Xg] suffix in foodDisplayName; put sugar alcohols only in sugarAlcoholsGrams.
 8. NUTRITION LABEL PHOTOS: If an attached image shows a Nutrition Facts label, read the exact numbers directly from the label (Calories, Total Fat, Protein, Total Carbohydrate, Dietary Fiber, Sugar Alcohols). Do NOT override visible label numbers with search estimates. Scale by the user's requested servings/fraction if mentioned.
 9. PLATE / MEAL PHOTOS: If an attached image shows plated or prepared food, identify each visible food item, estimate realistic portion sizes and keto macros, and return them cleanly.
-10. TEXT-ONLY BRANDED / PACKAGED / RESTAURANT FOODS: For any branded, packaged, or restaurant food item mentioned in text (when no Nutrition Facts label photo, attached recipe document, or nutrition details were provided and it's not from recentLogs), ALWAYS use Google Search to look up the exact official Nutrition Facts label instead of guessing from memory.`;
+10. TEXT-ONLY BRANDED / PACKAGED / RESTAURANT FOODS: For any branded, packaged, or restaurant food item mentioned in text (when no Nutrition Facts label photo, attached recipe document, or nutrition details were provided and it's not from recentLogs), ALWAYS use Google Search to look up the exact official Nutrition Facts label instead of guessing from memory.
+11. SAVED RECIPES: savedRecipes lists the user's own recipes in KetoLog, each with how many servings it makes. When a food clearly is one of them ("a serving of turkey chili", "1/4 of my pizza sauce"), set recipeId to its id and servings to the servings eaten: "a serving" or "a bowl" is 1, and a fraction of the recipe is that fraction times the servings it makes (1/4 of a recipe that makes 4 is 1). The app then uses that recipe's own numbers, so give your best macros but don't search for them. For every other food, set recipeId and servings to null.`;
 
 interface ImageInput {
   mimeType?: string;
@@ -165,6 +168,39 @@ interface ParseFoodRequestBody {
   images?: ImageInput[];
   driveFiles?: DriveFileInput[];
   recipesFolderId?: string;
+  savedRecipes?: unknown;
+}
+
+interface SavedRecipeRef {
+  id: string;
+  title: string;
+  servings: number;
+}
+
+function readSavedRecipes(value: unknown): SavedRecipeRef[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 200).flatMap((r: Partial<SavedRecipeRef> | null) =>
+    typeof r?.id === 'string' &&
+    typeof r.title === 'string' &&
+    typeof r.servings === 'number' &&
+    r.servings > 0
+      ? [{ id: r.id.slice(0, 100), title: r.title.slice(0, 120), servings: r.servings }]
+      : []
+  );
+}
+
+/** Keeps the link to a saved recipe only if it names one that was sent. */
+function readRecipeLink(
+  raw: { recipeId?: unknown; servings?: unknown },
+  saved: SavedRecipeRef[]
+): { recipeId: string; recipeServings: number } | Record<string, never> {
+  const servings = Number(raw.servings);
+  return typeof raw.recipeId === 'string' &&
+    saved.some((r) => r.id === raw.recipeId) &&
+    Number.isFinite(servings) &&
+    servings > 0
+    ? { recipeId: raw.recipeId, recipeServings: Math.min(servings, 100) }
+    : {};
 }
 
 function tokenizeMeaningfulWords(text: string): string[] {
@@ -253,6 +289,7 @@ export async function POST(request: NextRequest) {
   }
 
   const input = typeof body.input === 'string' ? body.input.trim() : '';
+  const savedRecipes = readSavedRecipes(body.savedRecipes);
   const recipesFolderId =
     typeof body.recipesFolderId === 'string' ? body.recipesFolderId.trim() : '';
 
@@ -380,6 +417,11 @@ export async function POST(request: NextRequest) {
       }
     }
   } else if (
+    // KetoLog's own recipes are checked by name before Drive is searched
+    !hasFilenameOverlap(
+      input,
+      savedRecipes.map((r) => ({ id: r.id, name: r.title, mimeType: '' }))
+    ) &&
     shouldSearchDrive({
       input,
       photoCount: validImages.length,
@@ -512,6 +554,7 @@ export async function POST(request: NextRequest) {
           input ||
           'Analyze the attached photo(s) and/or recipe document(s) and extract the food item(s) and keto macros to log.',
         ...(attachedDocuments.length > 0 ? { attachedDocuments } : {}),
+        ...(savedRecipes.length > 0 ? { savedRecipes } : {}),
       },
       null,
       2
@@ -559,7 +602,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const parsed = JSON.parse(rawText) as { items?: Partial<ParsedFoodItem>[] };
+    const parsed = JSON.parse(rawText) as {
+      items?: Array<Partial<ParsedFoodItem> & { servings?: unknown }>;
+    };
     if (!parsed || !Array.isArray(parsed.items)) {
       return NextResponse.json(
         { error: 'Gemini response did not match expected items schema.' },
@@ -567,7 +612,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const items = parsed.items.map((item) => sanitizeParsedFoodItem(item));
+    const items = parsed.items.map((item) => ({
+      ...sanitizeParsedFoodItem(item),
+      ...readRecipeLink(item, savedRecipes),
+    }));
 
     const nextRes = NextResponse.json({
       items,

@@ -8,6 +8,8 @@ import {
   inferMealTypeForDate,
 } from '@/lib/client-utils';
 import { compressImageFile } from '@/lib/image-utils';
+import type { Recipe } from '@/lib/recipe-types';
+import { applySavedRecipes } from '@/lib/saved-recipe-items';
 import type {
   DriveFileItem,
   FavoriteFoodItem,
@@ -36,7 +38,11 @@ export function useMealComposer(
   auth: Auth,
   preferences: Preferences,
   foodLog: FoodLog,
-  setError: (message: string | null) => void
+  setError: (message: string | null) => void,
+  /** Saved recipes, which the chat checks by name before Drive */
+  savedRecipes: Recipe[],
+  /** After saving foods that came from saved recipes */
+  onRecipesLogged: (items: ParsedFoodItem[]) => void
 ) {
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<MediaAttachment[]>([]);
@@ -159,6 +165,15 @@ export function useMealComposer(
       ...(preferences.recipesFolder
         ? { recipesFolderId: preferences.recipesFolder.id }
         : {}),
+      ...(savedRecipes.length > 0
+        ? {
+            savedRecipes: savedRecipes.map((r) => ({
+              id: r.id,
+              title: r.title,
+              servings: r.portionsMade,
+            })),
+          }
+        : {}),
       ...(images.length > 0 ? { images } : {}),
       ...(driveFiles.length > 0 ? { driveFiles } : {}),
     });
@@ -186,7 +201,11 @@ export function useMealComposer(
       );
       return;
     }
-    setReview({ mode: 'create', ...result.data });
+    setReview({
+      mode: 'create',
+      ...result.data,
+      items: applySavedRecipes(result.data.items, savedRecipes, new Date()),
+    });
   };
 
   const startManualEntry = () => {
@@ -313,6 +332,10 @@ export function useMealComposer(
 
     preferences.upsertFavorites(itemsToFavorite);
     setReview(null);
+    if (!editingName) {
+      const fromRecipes = items.filter((item) => item.recipeId);
+      if (fromRecipes.length > 0) onRecipesLogged(fromRecipes);
+    }
     // Only a meal described in the bar uses up what was typed there
     if (review.mode === 'create') {
       archivePhotos(items[0]);

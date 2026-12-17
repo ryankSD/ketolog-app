@@ -1,3 +1,4 @@
+import { readDocxText } from './docx-text';
 import type { DriveFileItem, DriveFolderItem } from './types';
 
 export const GOOGLE_DRIVE_BASE_URL = 'https://www.googleapis.com/drive/v3';
@@ -5,6 +6,14 @@ export const GOOGLE_DOC_MIME = 'application/vnd.google-apps.document';
 export const PDF_MIME = 'application/pdf';
 export const GOOGLE_FOLDER_MIME = 'application/vnd.google-apps.folder';
 export const GOOGLE_SHORTCUT_MIME = 'application/vnd.google-apps.shortcut';
+export const DOCX_MIME =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+/** Photos of recipe cards that Gemini can read */
+const IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+/** Files a recipe can be read from */
+const RECIPE_MIMES = [GOOGLE_DOC_MIME, PDF_MIME, DOCX_MIME, ...IMAGE_MIMES];
+const isRecipeMime = (mime: string | undefined) =>
+  mime !== undefined && RECIPE_MIMES.includes(mime);
 
 const MAX_PDF_BYTES = 15 * 1024 * 1024; // 15 MB safe cap for Gemini inlineData
 const MAX_DOC_CHARS = 60_000;
@@ -209,7 +218,9 @@ export async function listDriveRecipeFiles(
     }
   }
 
-  const mimeClause = `(mimeType = '${GOOGLE_DOC_MIME}' or mimeType = '${PDF_MIME}' or mimeType = '${GOOGLE_SHORTCUT_MIME}')`;
+  const mimeClause = `(${[...RECIPE_MIMES, GOOGLE_SHORTCUT_MIME]
+    .map((mime) => `mimeType = '${mime}'`)
+    .join(' or ')})`;
   const qParts = ['trashed = false', mimeClause];
 
   if (parentIds.length > 0) {
@@ -244,15 +255,10 @@ export async function listDriveRecipeFiles(
     if (f.mimeType === GOOGLE_SHORTCUT_MIME) {
       const targetId = f.shortcutDetails?.targetId;
       const targetMime = f.shortcutDetails?.targetMimeType;
-      if (
-        !targetId ||
-        (targetMime !== GOOGLE_DOC_MIME && targetMime !== PDF_MIME)
-      ) {
-        continue;
-      }
+      if (!targetId || !targetMime || !isRecipeMime(targetMime)) continue;
       resolvedId = targetId;
       resolvedMime = targetMime;
-    } else if (f.mimeType !== GOOGLE_DOC_MIME && f.mimeType !== PDF_MIME) {
+    } else if (!isRecipeMime(f.mimeType)) {
       continue;
     }
 
@@ -305,7 +311,11 @@ export async function fetchDriveFileForGemini(
     return { kind: 'text', name: file.name, text };
   }
 
-  if (file.mimeType === PDF_MIME) {
+  if (
+    file.mimeType === PDF_MIME ||
+    file.mimeType === DOCX_MIME ||
+    IMAGE_MIMES.includes(file.mimeType)
+  ) {
     const url = `${GOOGLE_DRIVE_BASE_URL}/files/${encodedId}?alt=media&supportsAllDrives=true`;
     const res = await fetch(url, {
       method: 'GET',
@@ -320,21 +330,35 @@ export async function fetchDriveFileForGemini(
 
     const arrayBuffer = await res.arrayBuffer();
     if (arrayBuffer.byteLength === 0) {
-      throw new GoogleDriveApiError(`PDF "${file.name}" is empty.`, 400);
+      throw new GoogleDriveApiError(`"${file.name}" is empty.`, 400);
     }
     if (arrayBuffer.byteLength > MAX_PDF_BYTES) {
       throw new GoogleDriveApiError(
-        `PDF "${file.name}" exceeds the 15 MB limit.`,
+        `"${file.name}" is over the 15 MB limit.`,
         413
       );
     }
 
+    // Word files are read here, since Gemini can't read them itself
+    if (file.mimeType === DOCX_MIME) {
+      const text = readDocxText(new Uint8Array(arrayBuffer))
+        .slice(0, MAX_DOC_CHARS)
+        .trim();
+      if (!text) {
+        throw new GoogleDriveApiError(
+          `Word file "${file.name}" has no text KetoLog can read.`,
+          400
+        );
+      }
+      return { kind: 'text', name: file.name, text };
+    }
+
     const data = Buffer.from(arrayBuffer).toString('base64');
-    return { kind: 'inlineData', name: file.name, mimeType: PDF_MIME, data };
+    return { kind: 'inlineData', name: file.name, mimeType: file.mimeType, data };
   }
 
   throw new GoogleDriveApiError(
-    `Unsupported Drive file type (${file.mimeType}). Only Google Docs and PDFs are supported.`,
+    `Unsupported Drive file type (${file.mimeType}). Use a Google Doc, PDF, Word file or photo.`,
     400
   );
 }

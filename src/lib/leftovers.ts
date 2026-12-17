@@ -193,7 +193,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export type RecipeFoodItem = ParsedFoodItem & {
   recipeId: string;
-  servings: number;
+  recipeServings: number;
 };
 
 /**
@@ -237,6 +237,6 @@ export function toFoodItem(
       })
     ),
     recipeId: recipe.id,
-    servings,
+    recipeServings: servings,
   };
 }

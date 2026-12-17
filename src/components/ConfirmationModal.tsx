@@ -73,6 +73,10 @@ function toFinalItem(d: EditableDraft): ParsedFoodItem {
       d.sugarAlcoholsGrams
     ),
     otherNutrients: d.otherNutrients,
+    // A saved recipe stays linked, so its servings come out of the leftovers
+    ...(d.recipeId
+      ? { recipeId: d.recipeId, recipeServings: (d.recipeServings ?? 1) * d.servings }
+      : {}),
   };
 }
 

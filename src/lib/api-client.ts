@@ -182,6 +182,8 @@ export interface ParseFoodRequest {
   timeZone: string;
   recentLogs: NutritionLogEntry[];
   recipesFolderId?: string;
+  /** Checked by name before Drive is searched */
+  savedRecipes?: Array<{ id: string; title: string; servings: number }>;
   images?: Array<{ mimeType: string; data: string; name: string }>;
   driveFiles?: Array<{ id: string; name: string; mimeType: string }>;
 }

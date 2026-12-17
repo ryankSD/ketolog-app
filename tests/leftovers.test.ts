@@ -156,7 +156,7 @@ test('a logged amount scales every number and is named for it', () => {
   assert.equal(one.foodDisplayName, 'Turkey chili');
   assert.equal(one.netCarbsGrams, 7.5);
   assert.equal(one.recipeId, 'chili');
-  assert.equal(one.servings, 1);
+  assert.equal(one.recipeServings, 1);
 
   const half = toFoodItem(recipe, 0.5, '2026-12-17', 'LUNCH', now);
   assert.equal(half.foodDisplayName, 'Turkey chili (½ serving)');

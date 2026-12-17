@@ -15,7 +15,7 @@ import { printFiles, recipeToText, type PrintFile } from '@/lib/recipe-share';
 import { describeRecipe } from '@/lib/recipe-text';
 import type { Draft } from '@/lib/recipe-drafts';
 import type { Batch, Plan, Recipe, RecipeBook } from '@/lib/recipe-types';
-import type { FavoriteFoodItem, MealType } from '@/lib/types';
+import type { FavoriteFoodItem, MealType, ParsedFoodItem } from '@/lib/types';
 import type { useAuth } from './use-auth';
 import type { FoodLog } from './use-food-log';
 import type { usePreferences } from './use-preferences';
@@ -530,8 +530,43 @@ export function useRecipes(
     [logOrSchedule]
   );
 
+  /**
+   * Saved recipes logged from the Log chat: the servings come out of their
+   * leftovers, oldest batch first, and the message says so, with Undo.
+   */
+  const takeLogged = useCallback(
+    (items: ParsedFoodItem[]) => {
+      const took: string[] = [];
+      const undo = change((b) => {
+        let { batches, plans } = b;
+        for (const { recipeId, recipeServings } of items) {
+          const recipe = b.recipes.find((r) => r.id === recipeId);
+          if (!recipe || !recipeServings) continue;
+          const result = takeServings(batches, recipe.id, recipeServings, null);
+          if (result.taken <= 0) continue;
+          batches = result.batches;
+          const ended = new Set(
+            batches.filter((x) => x.deleted).map((x) => x.id)
+          );
+          plans = plans.map((p) =>
+            p.batchId && ended.has(p.batchId) && !p.deleted
+              ? { ...p, deleted: true }
+              : p
+          );
+          took.push(`${formatServings(result.taken)} of ${recipe.title.toLowerCase()}`);
+        }
+        return took.length > 0 ? { ...b, batches, plans } : b;
+      });
+      if (took.length > 0) {
+        showToast(`Took ${took.join(' and ')} from your leftovers`, undo);
+      }
+    },
+    [change, showToast]
+  );
+
   return {
     book,
+    takeLogged,
     logging,
     startLog: setLogging,
     closeLog: () => setLogging(null),

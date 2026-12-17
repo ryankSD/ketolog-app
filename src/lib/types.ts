@@ -34,6 +34,10 @@ export interface ParsedFoodItem {
   netCarbsGrams: number;
   /** Kept so that editing or restoring an entry doesn't lose them */
   otherNutrients?: OtherNutrient[];
+  /** A saved KetoLog recipe, whose own numbers this uses. Never sent to Google Health. */
+  recipeId?: string;
+  /** Servings of that recipe eaten */
+  recipeServings?: number;
 }
 
 export interface NutritionLogEntry extends ParsedFoodItem {

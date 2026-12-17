@@ -27,7 +27,14 @@ export function useKetoLog() {
   const recipeChat = useRecipeChat(recipeBook, preferences.foodPreferences);
   const foodLog = useFoodLog(auth, setError, showToast, dismissToast);
   const recipes = useRecipes(recipeBook, foodLog, auth, preferences, showToast);
-  const composer = useMealComposer(auth, preferences, foodLog, setError);
+  const composer = useMealComposer(
+    auth,
+    preferences,
+    foodLog,
+    setError,
+    recipes.book.recipes,
+    recipes.takeLogged
+  );
 
   const { finishCheck, markHealthExpired, signOut: endSession, signOutDrive } = auth;
   const {

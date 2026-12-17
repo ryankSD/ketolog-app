@@ -272,9 +272,11 @@ function suggestLower(current: Recipe): ChatReply {
 export function answerDemoChat({
   message,
   current,
+  file,
 }: {
   message: string;
   current: Recipe | null;
+  file?: { name: string };
 }): ChatReply {
   const change = (reply: string, added: DraftIngredient[]): ChatReply => ({
     reply: `Sample reply: ${reply}`,
@@ -295,6 +297,11 @@ export function answerDemoChat({
   });
 
   const text = message.toLowerCase();
+  if (file) {
+    const copied = change('I wrote this down as your file has it.', []);
+    const title = file.name.replace(/\.[^.]+$/, '').replace(/ card$/i, '');
+    return { ...copied, recipe: copied.recipe && { ...copied.recipe, title } };
+  }
   if (!current) return change('here’s a one-pan dinner from what you have.', []);
   if (text.includes('lower')) return suggestLower(current);
   const dislike = /\b(?:don.?t like|no more|hate) (\w+)/.exec(text);

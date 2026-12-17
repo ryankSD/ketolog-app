@@ -312,8 +312,19 @@ function nutrition(method: string, body: unknown): Response {
 
 function parseFood(body: unknown): Response {
   // currentLocalTime names the day being viewed
-  const { currentLocalTime } = body as ParseFoodRequest;
+  const { currentLocalTime, input, savedRecipes = [] } = body as ParseFoodRequest;
   const dateKey = toLocalDateKey(new Date(currentLocalTime));
+  // A saved recipe named in the message: KetoLog fills in its own numbers
+  const text = input.toLowerCase();
+  const saved = savedRecipes.find((r) => text.includes(r.title.toLowerCase()));
+  if (saved) {
+    const item = toItem(food(saved.title, 'LUNCH', '12:30', 0, 0, 0, 0, 0), dateKey);
+    return json({
+      items: [
+        { ...item, recipeId: saved.id, recipeServings: /\bhalf\b|1\/2/.test(text) ? 0.5 : 1 },
+      ],
+    });
+  }
   return json({
     items: [
       food('Cheeseburger, no bun', 'LUNCH', '13:15', 520, 38, 36, 4, 1),
@@ -385,6 +396,19 @@ export async function demoFetch(
             name: 'Low-carb pizza sauce',
             mimeType: 'application/pdf',
             modifiedTime: '2026-10-11T12:00:00Z',
+          },
+          {
+            id: 'demo-docx',
+            name: 'Sample meatloaf.docx',
+            mimeType:
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            modifiedTime: '2026-09-20T12:00:00Z',
+          },
+          {
+            id: 'demo-photo',
+            name: 'Sample meatloaf card.jpg',
+            mimeType: 'image/jpeg',
+            modifiedTime: '2026-09-01T12:00:00Z',
           },
         ].filter(matches),
       });
