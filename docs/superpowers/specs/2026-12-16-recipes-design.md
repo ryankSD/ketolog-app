@@ -1,6 +1,6 @@
 # Recipes and the fridge
 
-Status: draft, waiting for the owner's approval. Nothing here is built.
+Status: approved. Being built on `claude/recipes-fridge-2d29ec`.
 
 ## Why
 
@@ -113,7 +113,7 @@ Weekly meal planning, shopping lists, pantry tracking, sharing, and reminders fo
 
 ## To check before building
 
-- Whether the app's current Drive permission can save into the owner's existing keto folder. If not, recipes go in `KetoLog/Recipes`, or the owner approves a wider permission. First run, 2026-12-16: not tested, because the Drive backup held no recipes folder. The app must also handle having no folder chosen.
+- Done, 2026-12-16: the current Drive permission can create a Doc in the owner's existing recipes folder, outside `KetoLog`. Recipe Docs go in the saved recipes folder. With no folder chosen, they go in `KetoLog/Recipes`.
 - Done: how well USDA matches suit real ingredients. See "USDA check".
 - Current Gemini prices, and the hosting plan's limits on scheduled jobs (step 2).
 
