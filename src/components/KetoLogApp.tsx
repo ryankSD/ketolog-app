@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ArrowLeft, Settings2 } from 'lucide-react';
 import { useKetoLog } from '@/hooks/use-ketolog';
+import { useTheme } from '@/hooks/use-theme';
 import { useView } from '@/hooks/use-view';
 import type { FavoriteFoodItem } from '@/lib/types';
 import { AppNotices } from './AppNotices';
@@ -21,6 +22,7 @@ export function KetoLogApp() {
   const app = useKetoLog();
   const { auth, preferences, foodLog, composer } = app;
   const { view, openInsights, closeInsights } = useView();
+  const { theme, changeTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   // Opens over the favorites sheet. 'new' starts an empty one.
@@ -147,6 +149,7 @@ export function KetoLogApp() {
           recipesFolder={preferences.recipesFolder}
           saveMealPhotos={preferences.saveMealPhotos}
           favoriteTaps={preferences.favoriteTaps}
+          theme={theme}
           authenticated={auth.status.authenticated}
           driveConnected={auth.status.driveConnected}
           driveExpired={auth.status.driveExpired}
@@ -159,6 +162,7 @@ export function KetoLogApp() {
           onSaveRecipesFolder={preferences.updateRecipesFolder}
           onToggleSaveMealPhotos={preferences.updateSaveMealPhotos}
           onChangeFavoriteTaps={preferences.updateFavoriteTaps}
+          onChangeTheme={changeTheme}
           onBackupNow={() => preferences.backUp()}
           onRestoreBackup={() => preferences.restore(true)}
           onDriveExpired={auth.markDriveExpired}

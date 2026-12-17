@@ -4,7 +4,8 @@
  * KetoLog's look, defined once. Components use these names (bg-surface,
  * text-ink-muted, text-caption), never raw palette colors or pixel sizes.
  *
- * Each color has a light and a dark value and follows the phone's setting.
+ * Each color has a light and a dark value and follows the phone's setting,
+ * unless a theme is chosen in Settings.
  * Tailwind's own colors and text sizes are switched off, so only the names
  * below exist.
  */
@@ -176,6 +177,14 @@
 @layer base {
   :root {
     color-scheme: light dark;
+  }
+
+  /* Chosen in Settings. Picks one side of every light-dark() color above */
+  :root[data-theme='light'] {
+    color-scheme: light;
+  }
+  :root[data-theme='dark'] {
+    color-scheme: dark;
   }
 
   html {

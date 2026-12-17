@@ -24,6 +24,7 @@ import { useDriveWorkspace } from '@/hooks/use-drive-workspace';
 import { LOGIN_URLS, listDriveFolders } from '@/lib/api-client';
 import { computeMacroSplitPercentages } from '@/lib/client-utils';
 import type { FavoriteTap, FavoriteTaps } from '@/lib/favorite-taps';
+import type { Theme } from '@/lib/theme';
 import {
   DEFAULT_DAILY_TARGETS,
   type DailyTargets,
@@ -33,6 +34,7 @@ import { Button, ButtonLink, IconButton } from './ui/button';
 import { SearchField, TextField } from './ui/field';
 import { Notice } from './ui/notice';
 import { PickerMessage, PickerRow } from './ui/picker';
+import { Segmented } from './ui/segmented';
 import { Sheet, SheetBody, SheetFooter } from './ui/sheet';
 
 interface SettingsModalProps {
@@ -40,6 +42,7 @@ interface SettingsModalProps {
   recipesFolder: DriveFolderConfig | null;
   saveMealPhotos: boolean;
   favoriteTaps: FavoriteTaps;
+  theme: Theme;
   authenticated: boolean;
   driveConnected: boolean;
   driveExpired: boolean;
@@ -49,6 +52,7 @@ interface SettingsModalProps {
   onSaveRecipesFolder: (folder: DriveFolderConfig | null) => void;
   onToggleSaveMealPhotos: (enabled: boolean) => void;
   onChangeFavoriteTaps: (taps: FavoriteTaps) => void;
+  onChangeTheme: (theme: Theme) => void;
   onBackupNow: () => Promise<boolean>;
   onRestoreBackup: () => Promise<boolean>;
   onDriveExpired: () => void;
@@ -70,44 +74,18 @@ const TAP_CHOICES: Array<{ value: FavoriteTap; label: string }> = [
   { value: 'log', label: 'Log right away' },
 ];
 
-function TapSetting({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: FavoriteTap;
-  onChange: (value: FavoriteTap) => void;
-}) {
-  return (
-    <fieldset className="mt-3">
-      <legend className="text-meta font-semibold">{label}</legend>
-      <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-control bg-surface p-1">
-        {TAP_CHOICES.map((choice) => (
-          <button
-            key={choice.value}
-            type="button"
-            aria-pressed={value === choice.value}
-            onClick={() => onChange(choice.value)}
-            className={`min-h-12 rounded-control px-2 text-meta font-semibold transition-colors duration-150 ${
-              value === choice.value
-                ? 'bg-accent text-on-accent'
-                : 'text-ink-muted hover:bg-line/60'
-            }`}
-          >
-            {choice.label}
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
+const THEME_CHOICES: Array<{ value: Theme; label: string }> = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
 
 export function SettingsModal({
   targets,
   recipesFolder,
   saveMealPhotos,
   favoriteTaps,
+  theme,
   authenticated,
   driveConnected,
   driveExpired,
@@ -117,6 +95,7 @@ export function SettingsModal({
   onSaveRecipesFolder,
   onToggleSaveMealPhotos,
   onChangeFavoriteTaps,
+  onChangeTheme,
   onBackupNow,
   onRestoreBackup,
   onDriveExpired,
@@ -346,20 +325,34 @@ export function SettingsModal({
                 Review first lets you set the servings and time. Log right away
                 saves at the current time, with Undo.
               </p>
-              <TapSetting
+              <Segmented
                 label="Tapping a favorite in the bottom bar"
+                choices={TAP_CHOICES}
                 value={favoriteTaps.bar}
                 onChange={(bar) =>
                   onChangeFavoriteTaps({ ...favoriteTaps, bar })
                 }
               />
-              <TapSetting
+              <Segmented
                 label="Tapping a favorite in the favorites menu"
+                choices={TAP_CHOICES}
                 value={favoriteTaps.menu}
                 onChange={(menu) =>
                   onChangeFavoriteTaps({ ...favoriteTaps, menu })
                 }
               />
+            </Section>
+
+            <Section title="Appearance">
+              <Segmented
+                label="Theme"
+                choices={THEME_CHOICES}
+                value={theme}
+                onChange={onChangeTheme}
+              />
+              <p className="mt-2 text-note text-ink-muted">
+                System follows this device’s light or dark setting.
+              </p>
             </Section>
 
             <Section title="Recipes folder">

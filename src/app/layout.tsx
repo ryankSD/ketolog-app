@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Albert_Sans } from 'next/font/google';
+import { STATUS_BAR_COLORS, THEME_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
 const albertSans = Albert_Sans({
@@ -28,10 +29,9 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // Matches --color-air, the top bar's color
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#c8dde0' },
-    { media: '(prefers-color-scheme: dark)', color: '#1c3742' },
+    { media: '(prefers-color-scheme: light)', color: STATUS_BAR_COLORS.light },
+    { media: '(prefers-color-scheme: dark)', color: STATUS_BAR_COLORS.dark },
   ],
   colorScheme: 'light dark',
   width: 'device-width',
@@ -47,7 +47,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={albertSans.variable}>
+    // THEME_SCRIPT adds data-theme before React starts
+    <html lang="en" className={albertSans.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-dvh font-sans">
         {children}
       </body>
