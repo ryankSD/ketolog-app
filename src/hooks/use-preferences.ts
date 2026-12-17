@@ -4,6 +4,7 @@ import {
   loadDailyTargets,
   loadFavoriteTaps,
   loadFavorites,
+  loadFoodPreferences,
   loadLocalConfigUpdatedAt,
   loadRecipesFolder,
   loadSaveMealPhotos,
@@ -11,6 +12,7 @@ import {
   saveDailyTargets,
   saveFavoriteTaps,
   saveFavorites,
+  saveFoodPreferences,
   saveLocalConfigUpdatedAt,
   saveRecipesFolder,
   saveSaveMealPhotos,
@@ -43,6 +45,7 @@ export function usePreferences(driveConnected: boolean) {
   const [saveMealPhotos, setSaveMealPhotos] = useState(false);
   const [favoriteTaps, setFavoriteTaps] = useState(DEFAULT_FAVORITE_TAPS);
   const [favorites, setFavorites] = useState<FavoriteFoodItem[]>([]);
+  const [foodPreferences, setFoodPreferences] = useState<string[]>([]);
   const favoritesRef = useRef<FavoriteFoodItem[]>([]);
 
   const replaceFavorites = useCallback((next: FavoriteFoodItem[]) => {
@@ -57,6 +60,7 @@ export function usePreferences(driveConnected: boolean) {
     setRecipesFolder(loadRecipesFolder());
     setSaveMealPhotos(loadSaveMealPhotos());
     setFavoriteTaps(loadFavoriteTaps());
+    setFoodPreferences(loadFoodPreferences());
   }, [replaceFavorites]);
 
   const applyBackup = useCallback((backup: AppBackupPayload) => {
@@ -74,6 +78,10 @@ export function usePreferences(driveConnected: boolean) {
     if (Array.isArray(backup.favorites)) {
       replaceFavorites(backup.favorites);
       saveFavorites(backup.favorites);
+    }
+    if (backup.foodPreferences) {
+      setFoodPreferences(backup.foodPreferences);
+      saveFoodPreferences(backup.foodPreferences);
     }
     saveLocalConfigUpdatedAt(backup.updatedAt || Date.now());
   }, [replaceFavorites]);
@@ -110,6 +118,7 @@ export function usePreferences(driveConnected: boolean) {
         saveMealPhotos,
         favoriteTaps,
         favorites: favoritesRef.current,
+        foodPreferences,
         ...override,
         version: 1,
         updatedAt: now,
@@ -121,6 +130,7 @@ export function usePreferences(driveConnected: boolean) {
       recipesFolder,
       saveMealPhotos,
       favoriteTaps,
+      foodPreferences,
       upload,
     ]
   );
@@ -273,6 +283,15 @@ export function usePreferences(driveConnected: boolean) {
     [backUp]
   );
 
+  const updateFoodPreferences = useCallback(
+    (next: string[]) => {
+      setFoodPreferences(next);
+      saveFoodPreferences(next);
+      void backUp({ foodPreferences: next });
+    },
+    [backUp]
+  );
+
   const favoriteKeys = useMemo(
     () => new Set(favorites.map((f) => makeFavoriteKey(f.foodDisplayName))),
     [favorites]
@@ -285,6 +304,8 @@ export function usePreferences(driveConnected: boolean) {
     favoriteTaps,
     favorites,
     favoriteKeys,
+    foodPreferences,
+    updateFoodPreferences,
     backUp,
     restore,
     upsertFavorites,

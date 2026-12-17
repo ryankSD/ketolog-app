@@ -33,6 +33,8 @@ export interface ChatReply {
   /** Null when the recipe stays as it is */
   recipe: RecipeDraft | null;
   options: RecipeOption[];
+  /** A lasting food preference the cook just stated, or empty */
+  rememberPreference: string;
 }
 
 type Raw = Record<string, unknown>;
@@ -115,6 +117,7 @@ export function readChatReply(raw: unknown): ChatReply | null {
     options: isChange
       ? []
       : toObjects(data.options).flatMap(readOption).slice(0, MAX_OPTIONS),
+    rememberPreference: toText(data.rememberPreference).trim(),
   };
 }
 

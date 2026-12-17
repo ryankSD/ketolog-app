@@ -4,6 +4,7 @@ import {
   EMPTY_BOOK,
   isAhead,
   liveBook,
+  revertChanges,
   mergeBooks,
   sanitizeRecipeBook,
   stampChanges,
@@ -201,4 +202,21 @@ test('only changed items are marked as changed', () => {
   assert.deepEqual(after.batches.map((b) => b.updatedAt), [50, 10]);
   assert.equal(after.plans[0].updatedAt, 50);
   assert.equal(after.recipes[0].updatedAt, 10);
+});
+
+test('undo puts back only what one action changed', () => {
+  const before = book;
+  const added: Batch = { ...batch, id: 'b2', servingsLeft: 3 };
+  const after = {
+    ...book,
+    batches: [{ ...batch, servingsLeft: 0.5 }, added],
+    plans: [{ ...plan, deleted: true }],
+  };
+  // Something else changed meanwhile
+  const now = { ...after, recipes: [{ ...recipe, title: 'Renamed' }] };
+  const undone = revertChanges(now, before, after);
+  assert.equal(undone.recipes[0].title, 'Renamed');
+  assert.equal(undone.batches.find((b) => b.id === 'b1')?.servingsLeft, 1.5);
+  assert.equal(undone.batches.find((b) => b.id === 'b2')?.deleted, true);
+  assert.equal(undone.plans[0].deleted, undefined);
 });

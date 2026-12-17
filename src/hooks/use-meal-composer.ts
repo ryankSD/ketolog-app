@@ -350,3 +350,5 @@ export function useMealComposer(
     confirmReview,
   };
 }
+
+export type MealComposer = ReturnType<typeof useMealComposer>;

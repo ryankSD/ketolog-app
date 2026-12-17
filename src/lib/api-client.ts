@@ -1,7 +1,12 @@
 import { isDemoMode } from './demo/demo-mode';
 import type { LabelValues } from './label';
 import type { ChatReply } from './recipe-draft';
-import type { FoodMatch, Recipe, RecipeBook } from './recipe-types';
+import type {
+  FoodMatch,
+  OriginalFile,
+  Recipe,
+  RecipeBook,
+} from './recipe-types';
 import type {
   AppBackupPayload,
   AuthStatusResponse,
@@ -264,6 +269,10 @@ export interface RecipeMessageRequest {
   message: string;
   history: Array<{ from: 'you' | 'app'; text: string }>;
   current: Recipe | null;
+  /** The cook's food preferences, followed in every recipe */
+  preferences: string[];
+  /** A Drive file to write the recipe down from */
+  file?: OriginalFile;
 }
 
 /** Asks about the recipe, or asks for a change to it. */
@@ -302,13 +311,24 @@ export function readLabelPhoto(photo: { mimeType: string; data: string }) {
   );
 }
 
-/** Saves a recipe as a Google Doc and returns the Doc's id. */
-export function saveRecipeDoc(recipe: Recipe, folderId: string | null) {
+/**
+ * Saves a recipe as a Google Doc. If the Doc was edited by hand since
+ * `expectedModifiedTime`, a new one is made and `madeNew` says so.
+ */
+export function saveRecipeDoc(
+  recipe: Recipe,
+  folderId: string | null,
+  expectedModifiedTime: string | null
+) {
   return request(
     'POST',
     '/api/recipes/doc',
-    (data) => readString(data.driveFileId) ?? null,
-    { recipe, folderId }
+    (data) => ({
+      driveFileId: readString(data.driveFileId) ?? null,
+      modifiedTime: readString(data.modifiedTime) ?? null,
+      madeNew: data.madeNew === true,
+    }),
+    { recipe, folderId, expectedModifiedTime }
   );
 }
 

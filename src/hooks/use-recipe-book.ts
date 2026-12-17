@@ -23,7 +23,7 @@ function loadBook(): RecipeBook {
 }
 
 /**
- * Recipes, portions and remembered foods. Kept on the device first, then
+ * Recipes, leftovers, scheduled food and remembered foods. Kept on the device first, then
  * merged with the copy in Drive, so nothing is lost while Drive is away.
  */
 export function useRecipeBook(
@@ -104,7 +104,7 @@ export function useRecipeBook(
     [commit, sync]
   );
 
-  return { book, update, syncState };
+  return { book, update, syncState, sync };
 }
 
 export type RecipeBookStore = ReturnType<typeof useRecipeBook>;

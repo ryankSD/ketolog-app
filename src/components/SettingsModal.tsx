@@ -42,6 +42,7 @@ interface SettingsModalProps {
   recipesFolder: DriveFolderConfig | null;
   saveMealPhotos: boolean;
   favoriteTaps: FavoriteTaps;
+  foodPreferences: string[];
   theme: Theme;
   authenticated: boolean;
   driveConnected: boolean;
@@ -52,6 +53,7 @@ interface SettingsModalProps {
   onSaveRecipesFolder: (folder: DriveFolderConfig | null) => void;
   onToggleSaveMealPhotos: (enabled: boolean) => void;
   onChangeFavoriteTaps: (taps: FavoriteTaps) => void;
+  onChangeFoodPreferences: (preferences: string[]) => void;
   onChangeTheme: (theme: Theme) => void;
   onBackupNow: () => Promise<boolean>;
   onRestoreBackup: () => Promise<boolean>;
@@ -66,6 +68,77 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h3 className="text-total font-bold">{title}</h3>
       {children}
     </section>
+  );
+}
+
+/** Food rules every recipe chat follows, e.g. "No spinach". */
+function FoodPreferences({
+  items,
+  onChange,
+}: {
+  items: string[];
+  onChange: (items: string[]) => void;
+}) {
+  const [text, setText] = useState('');
+  const add = () => {
+    const item = text.trim();
+    if (!item) return;
+    if (!items.some((x) => x.toLowerCase() === item.toLowerCase())) {
+      onChange([...items, item]);
+    }
+    setText('');
+  };
+
+  return (
+    <Section title="Food preferences">
+      <p className="mt-1 text-note text-ink-muted">
+        Every recipe follows these. They go to Gemini with your recipe chats
+        and are left out when you share a recipe.
+      </p>
+      {items.length > 0 && (
+        <ul className="mt-2.5 space-y-2">
+          {items.map((item) => (
+            <li
+              key={item}
+              className="flex min-h-12 items-center gap-2 rounded-tile bg-surface py-1 pl-3.5 pr-1"
+            >
+              <span className="min-w-0 flex-1 text-meta">{item}</span>
+              <IconButton
+                tone="danger"
+                onClick={() => onChange(items.filter((x) => x !== item))}
+                aria-label={`Remove ${item}`}
+              >
+                <Trash2 className="h-5 w-5" />
+              </IconButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-2.5 flex items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <TextField
+            label="Add a preference"
+            maxLength={120}
+            enterKeyHint="done"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              add();
+            }}
+          />
+        </div>
+        <Button
+          variant="secondary"
+          className="h-14"
+          onClick={add}
+          disabled={!text.trim()}
+        >
+          Add
+        </Button>
+      </div>
+    </Section>
   );
 }
 
@@ -85,6 +158,7 @@ export function SettingsModal({
   recipesFolder,
   saveMealPhotos,
   favoriteTaps,
+  foodPreferences,
   theme,
   authenticated,
   driveConnected,
@@ -95,6 +169,7 @@ export function SettingsModal({
   onSaveRecipesFolder,
   onToggleSaveMealPhotos,
   onChangeFavoriteTaps,
+  onChangeFoodPreferences,
   onChangeTheme,
   onBackupNow,
   onRestoreBackup,
@@ -342,6 +417,11 @@ export function SettingsModal({
                 }
               />
             </Section>
+
+            <FoodPreferences
+              items={foodPreferences}
+              onChange={onChangeFoodPreferences}
+            />
 
             <Section title="Appearance">
               <Segmented

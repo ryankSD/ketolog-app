@@ -190,3 +190,12 @@ test('an option that changes nothing is left out', () => {
   });
   assert.deepEqual(answer?.options, []);
 });
+
+test('a preference to remember is kept, and is empty when none was said', () => {
+  const answer = { reply: 'Noted.', changesRecipe: false, recipe: null, options: [] };
+  assert.equal(readChatReply(answer)?.rememberPreference, '');
+  assert.equal(
+    readChatReply({ ...answer, rememberPreference: ' No cilantro ' })?.rememberPreference,
+    'No cilantro'
+  );
+});

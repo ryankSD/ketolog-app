@@ -68,10 +68,12 @@ function Message({
   message,
   chat,
   onPick,
+  onRemember,
 }: {
   message: ChatMessage;
   chat: RecipeChatState;
   onPick: (option: RecipeOption) => void;
+  onRemember: (preference: string) => void;
 }) {
   if (message.from === 'you') {
     return (
@@ -82,7 +84,33 @@ function Message({
   }
   return (
     <li className="break-words">
-      <p className="whitespace-pre-wrap">{message.text}</p>
+      {message.text && <p className="whitespace-pre-wrap">{message.text}</p>}
+      {message.preference && (
+        <div className="mt-2 rounded-control bg-surface p-3 text-meta">
+          <p>
+            Remember “{message.preference}” for every recipe? It goes in your
+            food preferences in Settings.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <Button
+              size="sm"
+              onClick={() => {
+                onRemember(message.preference!);
+                chat.dismissPreference(message.id);
+              }}
+            >
+              Remember
+            </Button>
+            <Button
+              size="sm"
+              variant="on-surface"
+              onClick={() => chat.dismissPreference(message.id)}
+            >
+              Not now
+            </Button>
+          </div>
+        </div>
+      )}
       {message.options && message.options.length > 0 && (
         <Options options={message.options} chat={chat} onPick={onPick} />
       )}
@@ -147,9 +175,11 @@ function LabelRequest({
 export function RecipeChat({
   chat,
   onLabelPhoto,
+  onRememberPreference,
 }: {
   chat: RecipeChatState;
   onLabelPhoto: (ingredientId: string, photo: File) => void;
+  onRememberPreference: (preference: string) => void;
 }) {
   const { recipe, messages, sending, error, needsLabel } = chat;
   const [text, setText] = useState('');
@@ -165,7 +195,8 @@ export function RecipeChat({
   // only here, so show it
   useEffect(() => {
     if (!latest || latest.from === 'you') return;
-    if (latest.isChange !== undefined) setOpen(false);
+    if (latest.preference) setOpen(true);
+    else if (latest.isChange !== undefined) setOpen(false);
     else if (latest.options) setOpen(true);
     // Only when a message arrives, not when it loses its buttons
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -220,6 +251,7 @@ export function RecipeChat({
                 message={message}
                 chat={chat}
                 onPick={chat.pickOption}
+                onRemember={onRememberPreference}
               />
             ))}
             {sending && (
@@ -239,7 +271,7 @@ export function RecipeChat({
         >
           <button
             type="button"
-            aria-label={`Show conversation. Latest: ${latest.text}`}
+            aria-label={`Show conversation. Latest: ${latest.text || 'a preference to remember'}`}
             onClick={() => setOpen(true)}
             className="flex min-h-13 min-w-0 flex-1 items-center gap-2.5 rounded-control py-2 pl-3.5 text-left text-meta"
           >
@@ -249,7 +281,7 @@ export function RecipeChat({
               <MessageCircle className="h-5 w-5 text-accent" />
             )}
             <span className="line-clamp-4 min-w-0 flex-1 break-words">
-              {sending ? 'Thinking…' : latest.text}
+              {sending ? 'Thinking…' : latest.text || 'Remember this preference?'}
             </span>
           </button>
           {latest.isChange && (

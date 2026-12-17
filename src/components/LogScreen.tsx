@@ -1,12 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import {
-  ChartNoAxesColumn,
-  RefreshCcw,
-  Settings2,
-  X,
-} from 'lucide-react';
+import { ChartNoAxesColumn, RefreshCcw, Settings2 } from 'lucide-react';
 import { useDockHeight } from '@/hooks/use-dock-height';
 import type { KetoLog } from '@/hooks/use-ketolog';
 import { useLogView } from '@/hooks/use-log-view';
@@ -25,14 +20,21 @@ import { DayStrip } from './DayStrip';
 import { EntryList } from './EntryList';
 import { LogControls } from './LogControls';
 import { QuickFavorites } from './QuickFavorites';
+import { RecipeIcon } from './recipes/RecipeIcon';
+import { ScheduledLine } from './recipes/RecipeCards';
 import { TopBar } from './TopBar';
-import { Button, IconButton } from './ui/button';
+import { IconButton } from './ui/button';
 import { ConfirmSheet } from './ui/confirm-sheet';
-import { Notice } from './ui/notice';
 import { Waterline } from './Waterline';
 
 interface LogScreenProps {
   app: KetoLog;
+  /** Logs food, or starts a recipe when that's what was asked for */
+  onSubmit: () => void;
+  /** About scheduled food today, or a past one to answer */
+  scheduledLine: string | null;
+  onOpenScheduled: () => void;
+  onOpenRecipes: () => void;
   onOpenInsights: () => void;
   onOpenSettings: () => void;
   onOpenFavorites: () => void;
@@ -48,12 +50,16 @@ function getPrompt(day: DayOption | undefined, hasAttachments: boolean): string 
 /** Where the day stands, what was eaten, and the ways to log more. */
 export function LogScreen({
   app,
+  onSubmit,
+  scheduledLine,
+  onOpenScheduled,
+  onOpenRecipes,
   onOpenInsights,
   onOpenSettings,
   onOpenFavorites,
   onCreateRecipe,
 }: LogScreenProps) {
-  const { auth, preferences, foodLog, composer, recipeFinish } = app;
+  const { auth, preferences, foodLog, composer } = app;
   const { selectedDay, dayEntries, loaded } = foodLog;
   const [deleting, setDeleting] = useState<NutritionLogEntry | null>(null);
 
@@ -148,6 +154,9 @@ export function LogScreen({
                 <RefreshCcw className={foodLog.loading ? 'animate-spin' : ''} />
               </IconButton>
             )}
+            <IconButton aria-label="Recipes" onClick={onOpenRecipes}>
+              <RecipeIcon />
+            </IconButton>
             <IconButton aria-label="Insights" onClick={onOpenInsights}>
               <ChartNoAxesColumn />
             </IconButton>
@@ -180,6 +189,9 @@ export function LogScreen({
         ref={scroll.listRef}
         className="grid auto-rows-max grid-cols-[minmax(0,1fr)] content-start gap-2.5 px-3 pb-[calc(var(--dock-h)+32px)] pt-1.5 wide:col-start-2 wide:row-start-2 wide:overflow-y-auto wide:px-6 wide:pb-5"
       >
+        {selectedDay?.isToday && scheduledLine && (
+          <ScheduledLine text={scheduledLine} onOpen={onOpenScheduled} />
+        )}
         {renderLog()}
       </main>
 
@@ -195,35 +207,15 @@ export function LogScreen({
           onDismissUnsaved={foodLog.dismissUnsaved}
           className="mx-3 mb-2.5 wide:mx-6"
         />
-        {recipeFinish.unsavedDoc && (
-          <Notice
-            className="mx-3 mb-2.5 wide:mx-6"
-            action={
-              <>
-                <Button size="sm" onClick={recipeFinish.retryDoc}>
-                  Retry
-                </Button>
-                <IconButton
-                  aria-label="Dismiss"
-                  onClick={recipeFinish.dismissUnsavedDoc}
-                >
-                  <X className="h-5 w-5" />
-                </IconButton>
-              </>
-            }
-          >
-            {recipeFinish.unsavedDoc.message}
-          </Notice>
-        )}
         <QuickFavorites
-          favorites={preferences.favorites}
+          favorites={app.allFavorites}
           onLog={(favorite) => app.tapFavorite(favorite, 'bar')}
           onOpenAll={onOpenFavorites}
         />
         <Composer
           value={composer.input}
           onChange={composer.setInput}
-          onSubmit={composer.parse}
+          onSubmit={onSubmit}
           placeholder={getPrompt(selectedDay, composer.attachments.length > 0)}
           attachments={composer.attachments}
           onAddPhotos={composer.addPhotos}

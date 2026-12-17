@@ -2,28 +2,45 @@
 
 import { useState } from 'react';
 import { ArrowLeft, Settings2 } from 'lucide-react';
+import { useChatBox } from '@/hooks/use-chat-box';
+import { useDockHeight } from '@/hooks/use-dock-height';
 import { useKetoLog } from '@/hooks/use-ketolog';
+import { useRecipePages } from '@/hooks/use-recipe-pages';
+import { RECIPE_FAVORITE_PREFIX } from '@/hooks/use-recipes';
 import { useTheme } from '@/hooks/use-theme';
 import { useView } from '@/hooks/use-view';
+import { isDemoMode } from '@/lib/demo/demo-mode';
 import type { FavoriteFoodItem } from '@/lib/types';
 import { AppNotices } from './AppNotices';
+import { Composer } from './Composer';
 import { ConfirmationModal } from './ConfirmationModal';
 import { DrivePickerModal } from './DrivePickerModal';
 import { FavoriteEditorModal } from './FavoriteEditorModal';
 import { FavoritesSheet } from './FavoritesSheet';
 import { InsightsTab } from './InsightsTab';
 import { LogScreen } from './LogScreen';
+import { AskSheet, LogSheet, QuestionSheet } from './recipes/LogSheet';
 import { RecipeScreen } from './recipes/RecipeScreen';
+import { RecipesScreen } from './recipes/RecipesScreen';
+import { PrintSheet } from './recipes/SaveSheet';
 import { SettingsModal } from './SettingsModal';
 import { TopBar } from './TopBar';
 import { IconButton } from './ui/button';
 import { Toast } from './ui/toast';
 
+const recipeIdOf = (favorite: FavoriteFoodItem) =>
+  favorite.id.startsWith(RECIPE_FAVORITE_PREFIX)
+    ? favorite.id.slice(RECIPE_FAVORITE_PREFIX.length)
+    : null;
+
 export function KetoLogApp() {
   const app = useKetoLog();
-  const { auth, preferences, foodLog, composer } = app;
+  const { auth, preferences, composer, recipes, recipeChat } = app;
   const { view, openScreen, closeScreen } = useView();
   const { theme, changeTheme } = useTheme();
+  const pages = useRecipePages(app, { view, openScreen });
+  const chatBox = useChatBox(composer, recipeChat, () => openScreen('recipe'));
+  const recipesDockRef = useDockHeight();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   // Opens over the favorites sheet. 'new' starts an empty one.
@@ -33,27 +50,88 @@ export function KetoLogApp() {
 
   const openSettings = () => setSettingsOpen(true);
   const closeEditor = () => setFavoriteEditor(null);
+  const createRecipe = () => {
+    recipeChat.startNew();
+    openScreen('recipe');
+  };
+  const findRecipe = (id: string | null) =>
+    recipes.book.recipes.find((r) => r.id === id) ?? null;
 
   return (
     <>
       {view === 'log' && (
         <LogScreen
           app={app}
+          onSubmit={chatBox.submit}
+          scheduledLine={pages.logLine}
+          onOpenScheduled={pages.openLeftovers}
+          onOpenRecipes={() => openScreen('recipes')}
           onOpenInsights={() => openScreen('insights')}
-          onCreateRecipe={() => openScreen('recipe')}
+          onCreateRecipe={createRecipe}
           onOpenSettings={openSettings}
           onOpenFavorites={() => setFavoritesOpen(true)}
         />
       )}
+      {view === 'recipes' && (
+        <RecipesScreen
+          book={recipes.book}
+          list={pages.list}
+          unsaved={pages.unsaved}
+          isSample={isDemoMode()}
+          syncing={pages.syncing}
+          dockRef={recipesDockRef}
+          dock={
+            <Composer
+              value={composer.input}
+              onChange={composer.setInput}
+              onSubmit={chatBox.submit}
+              placeholder="What do you want to make?"
+              attachments={composer.attachments}
+              onAddPhotos={composer.addPhotos}
+              onRemoveAttachment={composer.removeAttachment}
+              onOpenRecipes={composer.openDrivePicker}
+              onCreateRecipe={createRecipe}
+              parsing={composer.parsing}
+              processingPhoto={composer.processingPhoto}
+            />
+          }
+          planActions={pages.planActions}
+          onBack={closeScreen}
+          onSync={() => void app.recipeBook.sync()}
+          onOpenInsights={() => openScreen('insights')}
+          onOpenSettings={openSettings}
+          onOpenRecipe={pages.openRecipe}
+          onResume={pages.resume}
+          onDiscard={pages.discard}
+          onLogBatch={(batch) =>
+            recipes.startLog({ recipeId: batch.recipeId, batchId: batch.id })
+          }
+          onToss={(batch) => recipes.toss(batch.id)}
+          onKeep={(batch) => recipes.keepBatch(batch.id)}
+          onStar={(recipe) => recipes.star(recipe.id)}
+          onShare={(recipe) => void recipes.share(recipe)}
+          onDelete={(recipe) => recipes.remove(recipe.id)}
+          onBringIn={pages.bringIn}
+        />
+      )}
       {view === 'recipe' && (
         <RecipeScreen
-          chat={app.recipeChat}
+          chat={recipeChat}
+          base={pages.base}
+          unsaved={pages.isOpenUnsaved}
+          linked={pages.linked}
+          plans={pages.plans}
+          planActions={pages.planActions}
+          docState={pages.docState}
+          folderName={preferences.recipesFolder?.name ?? 'your Google Drive'}
           onBack={closeScreen}
-          onFinish={(recipe, finished) => {
-            app.recipeFinish.finish(recipe, finished);
-            app.recipeChat.clear();
-            closeScreen();
-          }}
+          onOpenLinked={pages.openLinked}
+          onSave={pages.save}
+          onLog={(recipe) => recipes.startLog({ recipeId: recipe.id })}
+          onPrint={recipes.print}
+          onShare={(recipe) => void recipes.share(recipe)}
+          onRetryDoc={recipes.retryDoc}
+          onRememberPreference={pages.rememberPreference}
         />
       )}
       {view === 'insights' && (
@@ -61,7 +139,7 @@ export function KetoLogApp() {
           <TopBar
             title="Insights"
             back={
-              <IconButton aria-label="Back to the log" onClick={closeScreen}>
+              <IconButton aria-label="Back" onClick={closeScreen}>
                 <ArrowLeft />
               </IconButton>
             }
@@ -94,17 +172,82 @@ export function KetoLogApp() {
 
       <Toast toast={app.toast} onDismiss={app.dismissToast} />
 
+      {pages.logging && (
+        <LogSheet
+          key={`${pages.logging.recipe.id} ${pages.logging.target.planId ?? ''}`}
+          recipe={pages.logging.recipe}
+          note={pages.logging.note}
+          plan={pages.logging.plan}
+          start={1}
+          onSave={(entry) => {
+            const { target } = pages.logging!;
+            recipes.closeLog();
+            recipes.logOrSchedule({
+              recipeId: target.recipeId,
+              batchId: target.batchId,
+              planId: target.planId,
+              ...entry,
+            });
+          }}
+          onUnschedule={() => {
+            const { planId } = pages.logging!.target;
+            recipes.closeLog();
+            if (planId) recipes.unschedule(planId);
+          }}
+          onClose={recipes.closeLog}
+        />
+      )}
+
+      {recipes.question && (
+        <QuestionSheet
+          title={recipes.question.title}
+          note={recipes.question.note}
+          yes={recipes.question.yes}
+          no={recipes.question.no}
+          servings={recipes.question.servings}
+          onAnswer={recipes.answerQuestion}
+        />
+      )}
+
+      {chatBox.asking !== null && (
+        <AskSheet
+          text={chatBox.asking}
+          onAte={chatBox.ate}
+          onMake={chatBox.makeIt}
+          onClose={chatBox.cancel}
+        />
+      )}
+
+      {recipes.printChoice && (
+        <PrintSheet files={recipes.printChoice} onClose={recipes.closePrintChoice} />
+      )}
+
       {favoritesOpen && (
         <FavoritesSheet
-          favorites={preferences.favorites}
+          favorites={app.allFavorites}
           onClose={() => setFavoritesOpen(false)}
           onLog={(favorite) => {
             setFavoritesOpen(false);
             app.tapFavorite(favorite, 'menu');
           }}
-          onEdit={setFavoriteEditor}
-          onRemove={preferences.removeFavorite}
-          onReorder={preferences.reorderFavorites}
+          onEdit={(favorite) => {
+            const recipe = findRecipe(recipeIdOf(favorite));
+            if (!recipe) return setFavoriteEditor(favorite);
+            setFavoritesOpen(false);
+            pages.openRecipe(recipe);
+          }}
+          onRemove={(id) => {
+            const recipeId = id.startsWith(RECIPE_FAVORITE_PREFIX)
+              ? id.slice(RECIPE_FAVORITE_PREFIX.length)
+              : null;
+            if (recipeId) recipes.star(recipeId);
+            else preferences.removeFavorite(id);
+          }}
+          onReorder={(ids) =>
+            preferences.reorderFavorites(
+              ids.filter((id) => !id.startsWith(RECIPE_FAVORITE_PREFIX))
+            )
+          }
           onCreate={() => setFavoriteEditor('new')}
           onManualEntry={() => {
             setFavoritesOpen(false);
@@ -163,6 +306,7 @@ export function KetoLogApp() {
           recipesFolder={preferences.recipesFolder}
           saveMealPhotos={preferences.saveMealPhotos}
           favoriteTaps={preferences.favoriteTaps}
+          foodPreferences={preferences.foodPreferences}
           theme={theme}
           authenticated={auth.status.authenticated}
           driveConnected={auth.status.driveConnected}
@@ -176,6 +320,7 @@ export function KetoLogApp() {
           onSaveRecipesFolder={preferences.updateRecipesFolder}
           onToggleSaveMealPhotos={preferences.updateSaveMealPhotos}
           onChangeFavoriteTaps={preferences.updateFavoriteTaps}
+          onChangeFoodPreferences={preferences.updateFoodPreferences}
           onChangeTheme={changeTheme}
           onBackupNow={() => preferences.backUp()}
           onRestoreBackup={() => preferences.restore(true)}

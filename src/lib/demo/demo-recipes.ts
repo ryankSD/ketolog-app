@@ -259,12 +259,14 @@ function suggestLower(current: Recipe): ChatReply {
       { label: 'Swap in napa cabbage', changes: [napa], steps: [] },
       { label: 'Do both', changes: [onion, napa], steps: [] },
     ],
+    rememberPreference: '',
   };
 }
 
 /**
  * A sample conversation. The first message starts a recipe. After that,
- * "lower" gets suggestions, a question mark gets an answer, "noodles" adds a
+ * "lower" gets suggestions, "I don't like X" offers to remember it, a
+ * question mark gets an answer, "noodles" adds a
  * packaged food, "spice" adds one with no data, and the rest add mushrooms.
  */
 export function answerDemoChat({
@@ -289,16 +291,27 @@ export function answerDemoChat({
       steps: current?.steps ?? STEPS,
     },
     options: [],
+    rememberPreference: '',
   });
 
   const text = message.toLowerCase();
   if (!current) return change('here’s a one-pan dinner from what you have.', []);
   if (text.includes('lower')) return suggestLower(current);
+  const dislike = /\b(?:don.?t like|no more|hate) (\w+)/.exec(text);
+  if (dislike) {
+    return {
+      reply: `Sample reply: got it, I’ll leave out the ${dislike[1]}.`,
+      recipe: null,
+      options: [],
+      rememberPreference: `No ${dislike[1]}`,
+    };
+  }
   if (text.includes('?')) {
     return {
       reply: 'Sample reply: a little milder. Browning it longer makes up for it.',
       recipe: null,
       options: [],
+      rememberPreference: '',
     };
   }
   if (text.includes('noodle')) {

@@ -9,7 +9,6 @@ import {
 import {
   ArrowUp,
   Camera,
-  ChefHat,
   FileText,
   Image as ImageIcon,
   Loader2,
@@ -20,6 +19,7 @@ import { useAutoGrow } from '@/hooks/use-auto-grow';
 import { useDismissable } from '@/hooks/use-dismissable';
 import { useParsingStatus } from '@/hooks/use-parsing-status';
 import type { MediaAttachment } from '@/lib/types';
+import { RecipeIcon } from './recipes/RecipeIcon';
 
 interface ComposerProps {
   value: string;
@@ -232,7 +232,7 @@ export function Composer({
                 onClick={choose(onCreateRecipe)}
                 className={MENU_ITEM}
               >
-                <ChefHat />
+                <RecipeIcon />
                 Create a recipe
               </button>
             </div>

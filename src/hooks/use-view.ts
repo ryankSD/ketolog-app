@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
-const SCREENS = ['insights', 'recipe'] as const;
+const SCREENS = ['insights', 'recipes', 'recipe'] as const;
 
 type Screen = (typeof SCREENS)[number];
 export type View = 'log' | Screen;

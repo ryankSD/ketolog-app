@@ -154,6 +154,8 @@ export interface AppBackupPayload {
   saveMealPhotos: boolean;
   favoriteTaps: FavoriteTaps;
   favorites: FavoriteFoodItem[];
+  /** Missing from backups made before recipes */
+  foodPreferences?: string[];
 }
 
 export interface FavoriteFoodItem {

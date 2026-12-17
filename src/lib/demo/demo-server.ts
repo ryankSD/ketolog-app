@@ -360,7 +360,13 @@ export async function demoFetch(
     case '/api/recipes/doc':
       return options.get('fail') === 'recipes'
         ? json({ error: 'Sample error: Drive is unavailable.' }, 503)
-        : json({ driveFileId: 'demo-recipe-doc' });
+        : json({
+            driveFileId:
+              (body as { recipe?: { driveFileId?: string } } | null)?.recipe
+                ?.driveFileId ?? `demo-doc-${Date.now()}`,
+            modifiedTime: new Date().toISOString(),
+            madeNew: false,
+          });
     case '/api/recipes/foods':
       return json({ foods: searchDemoFoods(query) });
     case '/api/drive/photos':

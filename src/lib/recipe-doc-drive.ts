@@ -30,13 +30,53 @@ async function findRecipeDoc(
   return data.files?.[0]?.id ?? null;
 }
 
-/** Creates or updates the recipe's Google Doc and returns its id. */
+/** When the Doc last changed, or null if it is gone. */
+async function getDocModifiedTime(
+  accessToken: string,
+  fileId: string
+): Promise<string | null> {
+  const res = await fetch(
+    `${GOOGLE_DRIVE_BASE_URL}/files/${encodeURIComponent(fileId)}?fields=modifiedTime,trashed`,
+    { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' }
+  );
+  if (res.status === 404) return null;
+  if (!res.ok) throw await parseApiError(res, 'Check recipe');
+  const data = (await res.json()) as { modifiedTime?: string; trashed?: boolean };
+  return data.trashed ? null : (data.modifiedTime ?? null);
+}
+
+export interface SavedDoc {
+  driveFileId: string;
+  modifiedTime: string;
+  /** The Doc had been edited by hand, so a new one was made beside it */
+  madeNew: boolean;
+}
+
+/**
+ * Creates or updates the recipe's Google Doc. A Doc changed in Google Docs
+ * since KetoLog last wrote it (`expectedModifiedTime`) is left alone, and a
+ * new Doc is made instead.
+ */
 export async function saveRecipeDoc(
   accessToken: string,
   recipe: Recipe,
-  folderId: string | null
-): Promise<string> {
-  const existingId = await findRecipeDoc(accessToken, recipe.id);
+  folderId: string | null,
+  expectedModifiedTime: string | null
+): Promise<SavedDoc> {
+  let existingId: string | null = null;
+  let madeNew = false;
+  if (recipe.driveFileId) {
+    const modified = await getDocModifiedTime(accessToken, recipe.driveFileId);
+    if (modified !== null) {
+      madeNew =
+        expectedModifiedTime !== null && modified !== expectedModifiedTime;
+      if (!madeNew) existingId = recipe.driveFileId;
+    }
+  } else {
+    // An earlier save may have made it without getting the answer back
+    existingId = await findRecipeDoc(accessToken, recipe.id);
+  }
+
   const metadata = existingId
     ? { name: recipe.title }
     : {
@@ -53,7 +93,7 @@ export async function saveRecipeDoc(
     `--${boundary}--`;
   const path = existingId ? `/files/${encodeURIComponent(existingId)}` : '/files';
   const res = await fetch(
-    `${GOOGLE_DRIVE_UPLOAD_URL}${path}?uploadType=multipart&fields=id`,
+    `${GOOGLE_DRIVE_UPLOAD_URL}${path}?uploadType=multipart&fields=id,modifiedTime`,
     {
       method: existingId ? 'PATCH' : 'POST',
       headers: {
@@ -65,5 +105,10 @@ export async function saveRecipeDoc(
     }
   );
   if (!res.ok) throw await parseApiError(res, 'Save recipe');
-  return ((await res.json()) as { id: string }).id;
+  const saved = (await res.json()) as { id: string; modifiedTime?: string };
+  return {
+    driveFileId: saved.id,
+    modifiedTime: saved.modifiedTime ?? '',
+    madeNew,
+  };
 }

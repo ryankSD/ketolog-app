@@ -2,64 +2,48 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '@/lib/api-client';
 import { toLocalDateKey } from '@/lib/client-utils';
 import { pickFood } from '@/lib/food-search';
-import { readRecipe } from '@/lib/recipe-book';
 import {
   applyDraft,
   applyOption,
   type RecipeOption,
 } from '@/lib/recipe-draft';
 import { getNetCarbs, getRecipeTotals } from '@/lib/recipe-math';
-import type { FoodMatch, Ingredient, Recipe } from '@/lib/recipe-types';
+import {
+  isUnsaved,
+  readDrafts,
+  type ChatMessage,
+  type Draft,
+} from '@/lib/recipe-drafts';
+import type {
+  FoodMatch,
+  Ingredient,
+  OriginalFile,
+  Recipe,
+} from '@/lib/recipe-types';
 import { readStorage, removeStorage, writeStorage } from '@/lib/storage';
 import type { RecipeBookStore } from './use-recipe-book';
 
-const STORAGE_KEY = 'ketolog_recipe_draft_v1';
+const STORAGE_KEY = 'ketolog_recipe_drafts_v2';
+/** The one draft the first version kept */
+const LEGACY_KEY = 'ketolog_recipe_draft_v1';
 
-export interface ChatMessage {
-  id: string;
-  from: 'you' | 'app';
-  text: string;
-  /** Changes to pick from, until the recipe next changes */
-  options?: RecipeOption[];
-  /** Says what was just done to the recipe, so Undo belongs with it */
-  isChange?: boolean;
-}
-
-interface SavedDraft {
-  recipe: Recipe | null;
-  messages: ChatMessage[];
-}
-
-const EMPTY_DRAFT: SavedDraft = { recipe: null, messages: [] };
+export type { ChatMessage, Draft };
 
 const makeId = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-function loadDraft(): SavedDraft {
+function readJson(key: string): unknown {
   try {
-    const raw = JSON.parse(readStorage(STORAGE_KEY) ?? 'null') as {
-      recipe?: unknown;
-      messages?: unknown;
-    } | null;
-    const messages = Array.isArray(raw?.messages)
-      ? (raw.messages as Array<Partial<ChatMessage> | null>).flatMap(
-          (m): ChatMessage[] =>
-            typeof m?.text === 'string' && typeof m.id === 'string'
-              ? // Options are dropped: the foods found for them aren't kept
-                [
-                  {
-                    id: m.id,
-                    from: m.from === 'you' ? 'you' : 'app',
-                    text: m.text,
-                  },
-                ]
-              : []
-        )
-      : [];
-    return { recipe: readRecipe(raw?.recipe), messages };
+    return JSON.parse(readStorage(key) ?? 'null');
   } catch {
-    return EMPTY_DRAFT;
+    return null;
   }
+}
+
+function loadDrafts(): Draft[] {
+  const drafts = readDrafts(readJson(STORAGE_KEY), readJson(LEGACY_KEY));
+  removeStorage(LEGACY_KEY);
+  return drafts;
 }
 
 /** Once the recipe changes, older suggestions and Undo no longer fit it. */
@@ -70,14 +54,17 @@ const settle = (messages: ChatMessage[]): ChatMessage[] =>
  * The recipe being created and the conversation about it. Kept on the device,
  * so leaving the app loses neither.
  */
-export function useRecipeChat({
-  book,
-  update,
-}: Pick<RecipeBookStore, 'book' | 'update'>) {
-  const [recipe, setRecipe] = useState<Recipe | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+export function useRecipeChat(
+  { book, update }: Pick<RecipeBookStore, 'book' | 'update'>,
+  /** Sent with every message, never shared */
+  foodPreferences: string[]
+) {
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  /** Earlier versions of the open recipe, for Undo */
   const [previous, setPrevious] = useState<Array<Recipe | null>>([]);
-  const [sending, setSending] = useState(false);
+  /** The draft waiting for an answer */
+  const [sendingId, setSendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Names of foods whose nutrition is being looked up */
   const [lookingUp, setLookingUp] = useState<ReadonlySet<string>>(new Set());
@@ -86,54 +73,83 @@ export function useRecipeChat({
   /** Foods found for suggested changes, by lowercased name */
   const [optionFoods, setOptionFoods] = useState<Record<string, FoodMatch>>({});
 
-  const saved = useRef<SavedDraft>(EMPTY_DRAFT);
-  const isSending = useRef(false);
-  // Raised by `clear`, so an answer still on its way is ignored
-  const session = useRef(0);
+  const current = drafts.find((d) => d.id === openId) ?? null;
+  const recipe = current?.recipe ?? null;
+  const messages = current?.messages ?? [];
 
-  const commit = useCallback((patch: Partial<SavedDraft>) => {
-    const next = { ...saved.current, ...patch };
-    saved.current = next;
-    setRecipe(next.recipe);
-    setMessages(next.messages);
-    if (next.recipe || next.messages.length > 0) {
-      writeStorage(STORAGE_KEY, JSON.stringify(next));
-    } else {
-      removeStorage(STORAGE_KEY);
-    }
+  const draftsRef = useRef<Draft[]>([]);
+  const openRef = useRef<string | null>(null);
+  const preferencesRef = useRef(foodPreferences);
+  preferencesRef.current = foodPreferences;
+  const recipesRef = useRef(book.recipes);
+  recipesRef.current = book.recipes;
+
+  const store = useCallback((next: Draft[]) => {
+    draftsRef.current = next;
+    setDrafts(next);
+    if (next.length > 0) writeStorage(STORAGE_KEY, JSON.stringify(next));
+    else removeStorage(STORAGE_KEY);
   }, []);
+
+  /** Changes one draft. Answers still on their way find theirs by id. */
+  const commitTo = useCallback(
+    (id: string, patch: Partial<Draft>) => {
+      if (!draftsRef.current.some((d) => d.id === id)) return;
+      store(
+        draftsRef.current.map((d) => (d.id === id ? { ...d, ...patch } : d))
+      );
+    },
+    [store]
+  );
+
+  const draftOf = (id: string | null) =>
+    draftsRef.current.find((d) => d.id === id) ?? null;
 
   // Loaded after mount because storage isn't available while server rendering
   useEffect(() => {
-    saved.current = loadDraft();
-    setRecipe(saved.current.recipe);
-    setMessages(saved.current.messages);
+    store(loadDrafts());
+  }, [store]);
+
+  const open = useCallback((id: string | null) => {
+    openRef.current = id;
+    setOpenId(id);
+    setPrevious([]);
+    setOptionFoods({});
+    setUnlabeled(new Set());
+    setError(null);
   }, []);
 
   const say = useCallback(
-    (message: Omit<ChatMessage, 'id'>): string => {
-      const id = makeId();
-      commit({ messages: [...saved.current.messages, { ...message, id }] });
-      return id;
+    (id: string, message: Omit<ChatMessage, 'id'>): string => {
+      const messageId = makeId();
+      const draft = draftOf(id);
+      if (draft) {
+        commitTo(id, {
+          messages: [...draft.messages, { ...message, id: messageId }],
+        });
+      }
+      return messageId;
     },
-    [commit]
+    [commitTo]
   );
 
   /** Replaces the recipe as a step Undo can go back from. */
   const change = useCallback(
-    (next: Recipe, text: string) => {
-      const before = saved.current.recipe;
-      setPrevious((steps) => [...steps, before]);
-      commit({
+    (id: string, next: Recipe, text: string) => {
+      const draft = draftOf(id);
+      if (!draft) return;
+      const before = draft.recipe;
+      if (openRef.current === id) setPrevious((steps) => [...steps, before]);
+      commitTo(id, {
         recipe: next,
         messages: [
-          ...settle(saved.current.messages),
+          ...settle(draft.messages),
           // There is nothing to go back to before the first version
           { id: makeId(), from: 'app', text, isChange: before !== null },
         ],
       });
     },
-    [commit]
+    [commitTo]
   );
 
   /** USDA first, packaged foods included, then a web search for the label. */
@@ -176,15 +192,14 @@ export function useRecipeChat({
 
   /** Fills in one ingredient's data. Undo doesn't step back through this. */
   const fillIn = useCallback(
-    async ({ id, name }: Ingredient, searchTerm: string) => {
-      const started = session.current;
+    async (draftId: string, { id, name }: Ingredient, searchTerm: string) => {
       const food = await findFood(name, searchTerm);
-      const current = saved.current.recipe;
+      const current = draftOf(draftId)?.recipe;
       const asked = current?.ingredients.find((i) => i.id === id);
-      if (session.current !== started || !food || !current || !asked) return;
+      if (!food || !current || !asked) return;
       // Changed, or chosen by hand, while this was looking
       if (asked.food || asked.name !== name) return;
-      commit({
+      commitTo(draftId, {
         recipe: {
           ...current,
           ingredients: current.ingredients.map((i) =>
@@ -195,28 +210,30 @@ export function useRecipeChat({
       const { brand } = food;
       if (brand && !name.toLowerCase().includes(brand.toLowerCase())) {
         const note = `I used the ${brand} label for the ${name}. Different brand? Tell me which.`;
-        const { messages: now } = saved.current;
+        const now = draftOf(draftId)?.messages ?? [];
         const changed = now.findLast((m) => m.isChange !== undefined);
         // Joins the change it belongs to, so Undo stays beside it
         if (changed) {
-          commit({
+          commitTo(draftId, {
             messages: now.map((m) =>
               m === changed ? { ...m, text: `${m.text} ${note}` } : m
             ),
           });
         } else {
-          say({ from: 'app', text: note });
+          say(draftId, { from: 'app', text: note });
         }
       }
     },
-    [commit, findFood, say]
+    [commitTo, findFood, say]
   );
 
   /** Looks up new foods in suggestions, so each can show its net carbs. */
   const lookUpOptions = useCallback(
     (options: RecipeOption[]) => {
       const known = new Set(
-        saved.current.recipe?.ingredients.map((i) => i.name.toLowerCase())
+        draftOf(openRef.current)?.recipe?.ingredients.map((i) =>
+          i.name.toLowerCase()
+        )
       );
       for (const item of options.flatMap((o) => o.changes)) {
         const key = item.name.toLowerCase();
@@ -230,66 +247,76 @@ export function useRecipeChat({
     [findFood]
   );
 
-  /** Says something about the recipe. Resolves true if it was answered. */
+  /**
+   * Says something about the open recipe. Resolves true if it was answered.
+   * A `file` is read into a new recipe, as it is written.
+   */
   const send = useCallback(
-    async (text: string): Promise<boolean> => {
+    async (text: string, file?: OriginalFile): Promise<boolean> => {
       const message = text.trim();
-      if (isSending.current || !message) return false;
-      isSending.current = true;
-      const started = session.current;
-      setSending(true);
+      const id = openRef.current;
+      const draft = draftOf(id);
+      if (sendingId !== null || !message || !id || !draft) return false;
+      setSendingId(id);
       setError(null);
 
-      const history = saved.current.messages.map((m) => ({
-        from: m.from,
-        text: m.text,
-      }));
-      const sentId = say({ from: 'you', text: message });
+      const history = draft.messages.map((m) => ({ from: m.from, text: m.text }));
+      const sentId = say(id, { from: 'you', text: message });
       const result = await api.sendRecipeMessage({
         message,
         history,
-        current: saved.current.recipe,
+        current: draft.recipe,
+        preferences: preferencesRef.current,
+        ...(file ? { file } : {}),
       });
-      isSending.current = false;
-      setSending(false);
-      if (session.current !== started) return false;
+      setSendingId(null);
+      const now = draftOf(id);
+      if (!now) return false;
 
       if (!result.ok) {
         // Taken back out, since the text stays in the box to send again
-        commit({
-          messages: saved.current.messages.filter((m) => m.id !== sentId),
-        });
-        setError(
-          api.describeFailure(
-            result,
-            'Couldn’t get an answer',
-            'Couldn’t reach KetoLog. Check your connection and try again.'
-          )
-        );
+        commitTo(id, { messages: now.messages.filter((m) => m.id !== sentId) });
+        if (openRef.current === id) {
+          setError(
+            api.describeFailure(
+              result,
+              'Couldn’t get an answer',
+              'Couldn’t reach KetoLog. Check your connection and try again.'
+            )
+          );
+        }
         return false;
       }
 
-      const { reply, recipe: draft, options } = result.data;
-      if (!draft) {
-        say({ from: 'app', text: reply, options });
+      const { reply, recipe: answer, options, rememberPreference } = result.data;
+      const preference =
+        rememberPreference &&
+        !preferencesRef.current.some(
+          (p) => p.toLowerCase() === rememberPreference.toLowerCase()
+        )
+          ? { preference: rememberPreference }
+          : {};
+      if (!answer) {
+        say(id, { from: 'app', text: reply, options, ...preference });
         lookUpOptions(options);
         return true;
       }
       const next = applyDraft(
-        saved.current.recipe,
-        draft,
+        now.recipe,
+        answer,
         toLocalDateKey(new Date()),
         makeId
       );
-      change(next, reply || 'Updated the recipe.');
+      change(id, next, reply || 'Updated the recipe.');
+      if (preference.preference) say(id, { from: 'app', text: '', ...preference });
       next.ingredients.forEach((ingredient, i) => {
         if (!ingredient.food) {
-          void fillIn(ingredient, draft.ingredients[i].searchTerm);
+          void fillIn(id, ingredient, answer.ingredients[i].searchTerm);
         }
       });
       return true;
     },
-    [change, commit, fillIn, lookUpOptions, say]
+    [change, commitTo, fillIn, lookUpOptions, say, sendingId]
   );
 
   const findOptionFood = useCallback(
@@ -302,19 +329,20 @@ export function useRecipeChat({
 
   const pickOption = useCallback(
     (option: RecipeOption) => {
-      const current = saved.current.recipe;
+      const id = openRef.current;
+      const current = draftOf(id)?.recipe;
       // A change on its way back from Gemini would overwrite this one
-      if (!current || isSending.current) return;
+      if (!id || !current || sendingId === id) return;
       const next = applyOption(current, option, findOptionFood, makeId);
-      change(next, `Done: ${option.label}.`);
+      change(id, next, `Done: ${option.label}.`);
       for (const ingredient of next.ingredients) {
         const asked = option.changes.find((c) => c.name === ingredient.name);
         if (!ingredient.food && asked) {
-          void fillIn(ingredient, asked.searchTerm);
+          void fillIn(id, ingredient, asked.searchTerm);
         }
       }
     },
-    [change, fillIn, findOptionFood]
+    [change, fillIn, findOptionFood, sendingId]
   );
 
   /**
@@ -339,10 +367,12 @@ export function useRecipeChat({
   /** Changes an ingredient by hand. A food chosen is remembered for next time. */
   const editIngredient = useCallback(
     (id: string, values: Pick<Ingredient, 'line' | 'grams' | 'food'>) => {
-      const current = saved.current.recipe;
+      const draftId = openRef.current;
+      const current = draftOf(draftId)?.recipe;
       const before = current?.ingredients.find((i) => i.id === id);
-      if (!current || !before) return;
+      if (!draftId || !current || !before) return;
       change(
+        draftId,
         {
           ...current,
           ingredients: current.ingredients.map((i) =>
@@ -375,10 +405,12 @@ export function useRecipeChat({
 
   const removeIngredient = useCallback(
     (id: string) => {
-      const current = saved.current.recipe;
+      const draftId = openRef.current;
+      const current = draftOf(draftId)?.recipe;
       const removed = current?.ingredients.find((i) => i.id === id);
-      if (!current || !removed) return;
+      if (!draftId || !current || !removed) return;
       change(
+        draftId,
         {
           ...current,
           ingredients: current.ingredients.filter((i) => i.id !== id),
@@ -390,13 +422,15 @@ export function useRecipeChat({
   );
 
   const undo = useCallback(() => {
+    const id = openRef.current;
+    const draft = draftOf(id);
     const before = previous[previous.length - 1];
-    if (!before) return;
+    if (!id || !draft || !before) return;
     // Foods found since that version still belong to its ingredients
     const found = new Map(
-      saved.current.recipe?.ingredients.map((i) => [`${i.id} ${i.name}`, i.food])
+      draft.recipe?.ingredients.map((i) => [`${i.id} ${i.name}`, i.food])
     );
-    commit({
+    commitTo(id, {
       recipe: {
         ...before,
         ingredients: before.ingredients.map((i) => ({
@@ -405,22 +439,106 @@ export function useRecipeChat({
         })),
       },
       messages: [
-        ...settle(saved.current.messages),
+        ...settle(draft.messages),
         { id: makeId(), from: 'app', text: 'Undone.' },
       ],
     });
     setPrevious(previous.slice(0, -1));
-  }, [commit, previous]);
+  }, [commitTo, previous]);
 
-  /** Puts the recipe away, once it is saved or not wanted. */
-  const clear = useCallback(() => {
-    session.current += 1;
-    commit(EMPTY_DRAFT);
+  /** Opens a new recipe, brought in from `original` if given. */
+  const startNew = useCallback(
+    (original?: OriginalFile) => {
+      const draft: Draft = {
+        id: makeId(),
+        recipe: null,
+        messages: [],
+        baseId: null,
+        ...(original ? { original } : {}),
+      };
+      store([draft, ...draftsRef.current]);
+      open(draft.id);
+      return draft.id;
+    },
+    [open, store]
+  );
+
+  /** Opens a saved recipe, or the changes to it that weren't saved. */
+  const openSaved = useCallback(
+    (recipe: Recipe) => {
+      const waiting = draftsRef.current.find((d) => d.baseId === recipe.id);
+      if (waiting) return open(waiting.id);
+      const draft: Draft = { id: makeId(), recipe, messages: [], baseId: recipe.id };
+      store([draft, ...draftsRef.current]);
+      open(draft.id);
+    },
+    [open, store]
+  );
+
+  /** Leaves the open recipe. It stays on the phone only if it has changes. */
+  const close = useCallback(() => {
+    const draft = draftOf(openRef.current);
+    if (draft && !isUnsaved(draft, recipesRef.current)) {
+      store(draftsRef.current.filter((d) => d !== draft));
+    }
+    open(null);
+  }, [open, store]);
+
+  const discard = useCallback(
+    (id: string) => {
+      store(draftsRef.current.filter((d) => d.id !== id));
+      if (openRef.current === id) open(null);
+    },
+    [open, store]
+  );
+
+  /** Puts a discarded draft back, for Undo. */
+  const restore = useCallback(
+    (draft: Draft) => store([draft, ...draftsRef.current.filter((d) => d.id !== draft.id)]),
+    [store]
+  );
+
+  /** After saving: the draft now starts from the saved recipe. */
+  const markSaved = useCallback(
+    (id: string, saved: Recipe) => {
+      commitTo(id, { recipe: saved, baseId: saved.id, original: undefined });
+      setPrevious([]);
+    },
+    [commitTo]
+  );
+
+  /** Undo changes: back to the saved recipe. */
+  const revert = useCallback(() => {
+    const draft = draftOf(openRef.current);
+    const base = recipesRef.current.find((r) => r.id === draft?.baseId);
+    if (!draft || !base) return;
+    commitTo(draft.id, {
+      recipe: base,
+      messages: [
+        ...settle(draft.messages),
+        { id: makeId(), from: 'app', text: 'Changes undone.' },
+      ],
+    });
     setPrevious([]);
-    setOptionFoods({});
-    setUnlabeled(new Set());
-    setError(null);
-  }, [commit]);
+  }, [commitTo]);
+
+  /** Forgets one offer to remember a preference. */
+  const dismissPreference = useCallback(
+    (messageId: string) => {
+      const draft = draftOf(openRef.current);
+      if (!draft) return;
+      commitTo(draft.id, {
+        messages: draft.messages.flatMap((m) =>
+          m.id !== messageId
+            ? [m]
+            : m.text
+              ? [{ id: m.id, from: m.from, text: m.text }]
+              : []
+        ),
+      });
+    },
+    [commitTo]
+  );
 
   const totals = useMemo(
     () => (recipe ? getRecipeTotals(recipe) : null),
@@ -432,12 +550,15 @@ export function useRecipeChat({
     recipe?.ingredients.find((i) => !i.food && unlabeled.has(i.name)) ?? null;
 
   return {
+    drafts,
+    openId,
+    current,
     recipe,
     totals,
     needsLabel,
     skipLabel,
     messages,
-    sending,
+    sending: sendingId !== null && sendingId === openId,
     error,
     lookingUp,
     send,
@@ -446,7 +567,16 @@ export function useRecipeChat({
     editIngredient,
     removeIngredient,
     undo,
-    clear,
+    canUndo: previous.length > 0,
+    startNew,
+    openSaved,
+    open,
+    close,
+    discard,
+    restore,
+    markSaved,
+    revert,
+    dismissPreference,
   };
 }
 

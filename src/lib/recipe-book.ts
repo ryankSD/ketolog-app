@@ -320,3 +320,37 @@ export function liveBook(book: RecipeBook): RecipeBook {
     plans: book.plans.filter((p) => !p.deleted),
   };
 }
+
+/**
+ * Undoes one change: each item `after` changed goes back to how it was
+ * `before`, and an item it added is deleted. Other changes made since stay.
+ */
+export function revertChanges(
+  current: RecipeBook,
+  before: RecipeBook,
+  after: RecipeBook
+): RecipeBook {
+  const revert = <T extends Item & { deleted?: boolean }>(
+    now: T[],
+    old: T[],
+    changed: T[]
+  ): T[] => {
+    const previous = new Map(old.map((item) => [item.id, item]));
+    const touched = new Set(
+      changed
+        .filter((item) => previous.get(item.id) !== item)
+        .map((item) => item.id)
+    );
+    return now.map((item) =>
+      touched.has(item.id)
+        ? (previous.get(item.id) ?? { ...item, deleted: true })
+        : item
+    );
+  };
+  return {
+    ...current,
+    recipes: revert(current.recipes, before.recipes, after.recipes),
+    batches: revert(current.batches, before.batches, after.batches),
+    plans: revert(current.plans, before.plans, after.plans),
+  };
+}

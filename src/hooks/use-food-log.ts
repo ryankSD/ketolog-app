@@ -356,27 +356,16 @@ export function useFoodLog(
     [commit, enqueue, reportUnsaved, setEntryHidden, setError, syncDay]
   );
 
-  // A second tap on the same favorite before the first is saved is a slip
-  const savingFavorites = useRef(new Set<string>());
-
-  const quickLog = useCallback(
-    (fav: FavoriteFoodItem) => {
-      if (!authenticated) {
-        setError(
-          'Connect your Google account first to log favorites to Google Health.'
-        );
-        return;
-      }
-      if (savingFavorites.current.has(fav.id)) return;
-      savingFavorites.current.add(fav.id);
-
-      const item = favoriteToFoodItem(fav, selectedDateKey);
+  /**
+   * Logs one item, showing it at once. `undo` deletes it again, once saved.
+   * The saved entry is null if it wasn't saved, which is already reported.
+   */
+  const logItem = useCallback(
+    (item: ParsedFoodItem) => {
       const { id, saved } = addEntry(
         item,
         `${item.foodDisplayName} wasn’t saved.`
       );
-      void saved.finally(() => savingFavorites.current.delete(fav.id));
-
       const undo = async () => {
         setEntryHidden(id, true);
         const entry = await saved;
@@ -393,6 +382,28 @@ export function useFoodLog(
         }
         setEntryHidden(id, false);
       };
+      return { saved, undo };
+    },
+    [addEntry, addUnsaved, deleteEntry, setEntryHidden]
+  );
+
+  // A second tap on the same favorite before the first is saved is a slip
+  const savingFavorites = useRef(new Set<string>());
+
+  const quickLog = useCallback(
+    (fav: FavoriteFoodItem) => {
+      if (!authenticated) {
+        setError(
+          'Connect your Google account first to log favorites to Google Health.'
+        );
+        return;
+      }
+      if (savingFavorites.current.has(fav.id)) return;
+      savingFavorites.current.add(fav.id);
+
+      const item = favoriteToFoodItem(fav, selectedDateKey);
+      const { saved, undo } = logItem(item);
+      void saved.finally(() => savingFavorites.current.delete(fav.id));
 
       const toastId = showToast(
         `Added to ${MEAL_LABELS[item.mealType].toLowerCase()}`,
@@ -403,13 +414,10 @@ export function useFoodLog(
       });
     },
     [
-      addEntry,
-      addUnsaved,
       authenticated,
-      deleteEntry,
       dismissToast,
+      logItem,
       selectedDateKey,
-      setEntryHidden,
       setError,
       showToast,
     ]
@@ -489,6 +497,7 @@ export function useFoodLog(
     selectDay: setSelectedDateKey,
     reload,
     refreshAfterSave,
+    logItem,
     quickLog,
     remove,
     clear,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getAuthStatus } from '@/lib/api-client';
 import { consumeAuthRedirect } from '@/lib/auth-redirect';
 import { makeFavoriteKey } from '@/lib/client-utils';
@@ -10,7 +10,7 @@ import { useMealComposer } from './use-meal-composer';
 import { usePreferences } from './use-preferences';
 import { useRecipeBook } from './use-recipe-book';
 import { useRecipeChat } from './use-recipe-chat';
-import { useRecipeFinish } from './use-recipe-finish';
+import { RECIPE_FAVORITE_PREFIX, useRecipes } from './use-recipes';
 import { useToast } from './use-toast';
 
 /** Everything the app shell needs, with the startup sequence that links it. */
@@ -24,14 +24,9 @@ export function useKetoLog() {
   );
   const { toast, show: showToast, dismiss: dismissToast } = useToast();
   // Here rather than on its screen, so an answer still arrives after leaving
-  const recipeChat = useRecipeChat(recipeBook);
-  const recipeFinish = useRecipeFinish(
-    recipeBook,
-    auth,
-    preferences,
-    showToast
-  );
+  const recipeChat = useRecipeChat(recipeBook, preferences.foodPreferences);
   const foodLog = useFoodLog(auth, setError, showToast, dismissToast);
+  const recipes = useRecipes(recipeBook, foodLog, auth, preferences, showToast);
   const composer = useMealComposer(auth, preferences, foodLog, setError);
 
   const { finishCheck, markHealthExpired, signOut: endSession, signOutDrive } = auth;
@@ -99,9 +94,23 @@ export function useKetoLog() {
     [favoriteKeys, favorites, restoreFavorites, showToast, toggle]
   );
 
-  /** Opens a favorite to review, or logs it, as set for where it was tapped. */
+  /** Starred recipes first, then the other favorites. */
+  const allFavorites = useMemo(
+    () => [...recipes.favorites, ...favorites],
+    [favorites, recipes.favorites]
+  );
+
+  /**
+   * Opens a favorite to review, or logs it, as set for where it was tapped. A
+   * starred recipe logs its current version, from the leftovers if any.
+   */
   const tapFavorite = (favorite: FavoriteFoodItem, from: keyof FavoriteTaps) => {
-    if (preferences.favoriteTaps[from] === 'log') foodLog.quickLog(favorite);
+    const isLog = preferences.favoriteTaps[from] === 'log';
+    if (favorite.id.startsWith(RECIPE_FAVORITE_PREFIX)) {
+      const recipeId = favorite.id.slice(RECIPE_FAVORITE_PREFIX.length);
+      if (isLog) recipes.quickLog(recipeId);
+      else recipes.startLog({ recipeId });
+    } else if (isLog) foodLog.quickLog(favorite);
     else composer.startFavorite(favorite);
   };
 
@@ -123,15 +132,17 @@ export function useKetoLog() {
     preferences,
     recipeBook,
     recipeChat,
-    recipeFinish,
+    recipes,
     foodLog,
     composer,
     toast,
+    showToast,
     dismissToast,
     error,
     dismissError,
     sync,
     toggleFavorite,
+    allFavorites,
     tapFavorite,
     signOut,
     disconnectDrive,

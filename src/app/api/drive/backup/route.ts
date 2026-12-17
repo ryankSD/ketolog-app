@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withDriveSession } from '@/lib/drive-route-helper';
 import { readFavoriteTaps } from '@/lib/favorite-taps';
+import { readFoodPreferences } from '@/lib/food-preferences';
 import {
   readAppBackupFromDrive,
   writeAppBackupToDrive,
@@ -40,6 +41,7 @@ export async function PUT(request: NextRequest) {
     saveMealPhotos: Boolean(body.saveMealPhotos),
     favoriteTaps: readFavoriteTaps(body.favoriteTaps),
     favorites: Array.isArray(body.favorites) ? body.favorites : [],
+    foodPreferences: readFoodPreferences(body.foodPreferences),
   };
 
   return withDriveSession(async (accessToken) => {
