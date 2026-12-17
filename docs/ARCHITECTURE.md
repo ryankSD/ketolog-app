@@ -10,6 +10,9 @@ KetoLog is a lightweight, mobile-first Progressive Web App (PWA) for personal ke
 - **Storage:** Zero external database.
   - Food logs -> Google Health API v4 (`nutrition-log`)
   - User daily targets (Calories, Protein g, Net Carbs g) -> Browser `localStorage`
+  - Recipes, leftover batches and scheduled servings -> `ketolog-recipes.json` in the KetoLog Drive folder, also kept in the browser. Each item carries `updatedAt`; syncing keeps the newest of each, and deletions are kept as `deleted: true` so another device can't bring them back.
+  - Recipes being written that aren't saved yet -> browser storage only
+  - Saved recipes -> also a Google Doc in the chosen recipes folder. Before updating one, KetoLog checks the Doc's `modifiedTime`; a Doc edited by hand gets a new Doc instead.
 
 ## Core UX Requirements
 1. **Sticky Top Dashboard (Always Visible):**
@@ -26,3 +29,11 @@ KetoLog is a lightweight, mobile-first Progressive Web App (PWA) for personal ke
    - Because Google Cloud "Testing" mode expires OAuth refresh tokens every 7 days, intercept any `401` from Google Health and display a clean one-tap **"Reconnect Google"** banner.
 5. **PWA Support:**
    - Include `manifest.json` and app icons so the app can be pinned to Android/iOS home screens.
+
+## Recipes
+- **Screens:** the Recipes page (Not saved yet, Leftovers, Scheduled to make, My recipes) and the open recipe, both opened over the log so Android Back returns (`useView`). The Log screen shows one line when scheduled food needs an answer.
+- **Logic lives in hooks:** `useRecipeChat` (drafts and the conversation), `useRecipes` (logging, scheduling, leftovers, saving, Undo), `useRecipePages` (what the two screens show and where their buttons lead), `useChatBox` (whether a message logs food or starts a recipe, asking when unclear).
+- **Nutrition:** `/api/recipes/foods` (USDA) and `/api/recipes/label` (a label found or photographed). Gemini writes recipes in `/api/recipes/chat` but never supplies numbers. Totals are worked out in `recipe-math.ts`; a missing ingredient makes the total incomplete, never zero.
+- **Logging rule:** nothing reaches Google Health until the food was eaten. A serving for a meal still to come is a plan, not a log entry.
+- **Food preferences:** a list in Settings, sent with every recipe chat and backed up with the other settings; never included when a recipe is shared.
+- **Drive files:** Google Docs, PDFs, Word files (read on the server by `docx-text.ts`) and photos can be brought in as recipes or logged from.

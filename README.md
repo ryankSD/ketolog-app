@@ -7,8 +7,9 @@ A lightweight, mobile-first Progressive Web App (PWA) for personal keto diet tra
 ## Features
 
 - **Waterline:** Net carbs, calories, fat and protein as levels against one limit line, with the amount left as the big number. Going over a limit turns it red and says by how much. Protein is a goal, so passing it is fine. It shrinks to a strip of numbers while you scroll the log.
-- **Conversational & Multimodal Logging:** Log meals with natural language, Google Search-grounded packaged food lookups, **camera/gallery photos** (Nutrition Facts labels, plates, or recipes), or **Google Drive Docs & PDFs**.
-- **Automatic Recipe Recall:** Point Settings at a Google Drive Recipes folder (including shared folders) and type phrases like *"1/4 of my pizza sauce recipe"* to match and calculate portions automatically.
+- **Conversational & Multimodal Logging:** Log meals with natural language, Google Search-grounded packaged food lookups, **camera/gallery photos** (Nutrition Facts labels, plates, or recipes), or **Google Drive Docs, PDFs, Word files and photos**.
+- **Recipes:** Say what you have and a recipe is written by talking it through. Nutrition comes from USDA FoodData Central or a label found or photographed, never from AI estimates, and an ingredient without data is named rather than counted as zero. Saved recipes go to KetoLog and as Google Docs in your recipes folder; unsaved ones wait on the phone. One form logs or schedules any amount by day and meal. Leftovers exist only when some are left over, and scheduled food counts only once you say you ate it. Star a recipe to make it a favorite. Food preferences in Settings (such as "No spinach") are followed in every recipe and never shared.
+- **Automatic Recipe Recall:** Type *"a serving of turkey chili"* to log a saved recipe with its own numbers, taking it out of the leftovers. Point Settings at a Google Drive Recipes folder (including shared folders) and phrases like *"1/4 of my pizza sauce recipe"* also match Drive files.
 - **Exact Keto Net Carbs in Google Health:** Computes `Net Carbs = max(0, Total Carbs − Fiber − Sugar Alcohols)` and preserves sugar alcohols cleanly via a hidden `[SA:Xg]` tag on Google Health entries.
 - **7-Day Log & Favorites:** See at a glance which of the last 7 days went over a limit, sort foods by time or net carbs, and group them by meal with totals. Star, edit or delete each food with its buttons, or swipe right to edit and left to delete. Tapping a favorite opens it ready to set the servings and time, or logs it right away with Undo; choose which in Settings, separately for the bottom bar and the full list. Drag favorites into the order you want.
 - **Trends & AI Insights:** Automatically creates and manages `KetoLog/KetoLog History` (Google Sheet) syncing Nutrition (with permanent Net Carbs), Hydration, Weight, Body Fat %, Calories Burned, Calorie Deficit, Steps, Exercise Calories, Sleep, and Resting HR. Insights shows each week's average net carbs, calories, fat and weight, its total exercise calories, and how many days were logged, alongside **Ask Your Data** powered by Gemini.
@@ -71,7 +72,15 @@ cp .env.example .env.local
 ```bash
 npm run dev
 ```
-Open `http://localhost:3000`.
+Open `http://localhost:3000`. Add `?demo=1` for sample data that never contacts Google (development only).
+
+### 5. Check Changes
+```bash
+npm test
+npx tsc --noEmit
+npm run build
+```
+`npm test` runs the unit tests in `tests/` with Node's built-in test runner.
 
 ---
 

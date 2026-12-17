@@ -17,7 +17,7 @@ Browser storage goes through `src/lib/storage.ts`.
 
 ## Checking changes
 
-- `npx tsc --noEmit` and `npm run build`. There is no test suite, and ESLint is not set up.
+- `npm test`, `npx tsc --noEmit` and `npm run build`. `npm test` runs `tests/*.test.ts` with Node's test runner; a tested file in `src/lib` may import other modules' values only with a `.ts` extension. ESLint is not set up.
 - Run `npm run dev` and open `http://localhost:3000/?demo=1` for sample data. Demo mode never contacts Google, uses separate browser storage, and is not available in production builds.
 - Never use real Google Health or Drive data for testing or screenshots.
 - Phone behavior (keyboard, Back, safe areas) must be confirmed on the Pixel. Desktop emulation doesn't show it.
