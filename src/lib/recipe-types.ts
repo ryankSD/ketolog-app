@@ -41,6 +41,8 @@ export interface Recipe {
   /** Local YYYY-MM-DD */
   cookedOn: string;
   driveFileId?: string;
+  /** When it last changed, so two devices' copies can be merged */
+  updatedAt?: number;
 }
 
 export interface Portion {
@@ -56,6 +58,8 @@ export interface Portion {
   /** Local day "Not yet" was last tapped */
   snoozedOn?: string;
   stillHaveAsked?: boolean;
+  /** When it last changed, so two devices' copies can be merged */
+  updatedAt?: number;
 }
 
 export interface RecipeBook {

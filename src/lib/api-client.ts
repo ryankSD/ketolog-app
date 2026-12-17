@@ -1,4 +1,5 @@
 import { isDemoMode } from './demo/demo-mode';
+import type { RecipeBook } from './recipe-types';
 import type {
   AppBackupPayload,
   AuthStatusResponse,
@@ -241,6 +242,20 @@ export function getDriveWorkspace() {
 
 export function deleteHistorySheet() {
   return request('DELETE', '/api/drive/workspace', readWorkspaceStatus);
+}
+
+/* --------------------------------- Recipes -------------------------------- */
+
+const readBook = (data: JsonObject) =>
+  (data.book as RecipeBook | null | undefined) ?? null;
+
+export function getRecipeBook() {
+  return request('GET', '/api/recipes/book', readBook);
+}
+
+/** Merges into the copy in Drive, and returns the merged book. */
+export function saveRecipeBook(book: RecipeBook) {
+  return request('PUT', '/api/recipes/book', readBook, book);
 }
 
 /* -------------------------------- Insights -------------------------------- */

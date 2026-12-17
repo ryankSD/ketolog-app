@@ -1,6 +1,9 @@
 import { toLocalDateKey } from '../client-utils';
 import { DEFAULT_FAVORITE_TAPS } from '../favorite-taps';
 import { calculateNetCarbs } from '../nutrition';
+import { makeDemoRecipeBook } from './demo-recipes';
+import { mergeBooks } from '../recipe-book';
+import type { RecipeBook } from '../recipe-types';
 import type { DayNutritionTotals, ParseFoodRequest } from '../api-client';
 import {
   DEFAULT_DAILY_TARGETS,
@@ -20,6 +23,7 @@ import {
  * - `&day=morning|afternoon|over|decimals` for what today holds
  * - `&auth=out|expired` for the sign-in states
  * - `&fail=load|save` to make the food log fail
+ * - `&fail=recipes` to make saving recipes to Drive fail
  */
 const options = new URLSearchParams(
   typeof window === 'undefined' ? '' : window.location.search
@@ -190,6 +194,16 @@ let backup: AppBackupPayload = {
   })),
 };
 
+let recipeBook: RecipeBook = makeDemoRecipeBook(dateKeyDaysAgo);
+
+function recipes(method: string, body: unknown): Response {
+  if (options.get('fail') === 'recipes') {
+    return json({ error: 'Google Drive is not responding.' }, 500);
+  }
+  if (method === 'PUT') recipeBook = mergeBooks(body as RecipeBook, recipeBook);
+  return json({ book: recipeBook });
+}
+
 /** Day totals the app has sent to the history sheet */
 const historyPatches = new Map<string, DayNutritionTotals>();
 
@@ -325,6 +339,8 @@ export async function demoFetch(
     case '/api/drive/backup':
       if (method === 'PUT') backup = body as AppBackupPayload;
       return json({ backup });
+    case '/api/recipes/book':
+      return recipes(method, body);
     case '/api/drive/photos':
       return json({ ok: true });
     case '/api/drive/files':

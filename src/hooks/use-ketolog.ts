@@ -8,6 +8,7 @@ import { useAuth } from './use-auth';
 import { useFoodLog } from './use-food-log';
 import { useMealComposer } from './use-meal-composer';
 import { usePreferences } from './use-preferences';
+import { useRecipeBook } from './use-recipe-book';
 import { useToast } from './use-toast';
 
 /** Everything the app shell needs, with the startup sequence that links it. */
@@ -15,6 +16,10 @@ export function useKetoLog() {
   const [error, setError] = useState<string | null>(null);
   const auth = useAuth();
   const preferences = usePreferences(auth.status.driveConnected);
+  const recipeBook = useRecipeBook(
+    auth.status.driveConnected,
+    auth.markDriveExpired
+  );
   const { toast, show: showToast, dismiss: dismissToast } = useToast();
   const foodLog = useFoodLog(auth, setError, showToast, dismissToast);
   const composer = useMealComposer(auth, preferences, foodLog, setError);
@@ -106,6 +111,7 @@ export function useKetoLog() {
   return {
     auth,
     preferences,
+    recipeBook,
     foodLog,
     composer,
     toast,

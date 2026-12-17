@@ -37,7 +37,13 @@ export const HISTORY_HEADERS = [
   'Exercise Calories',
 ] as const;
 
-type ManagedRole = 'root' | 'history_sheet' | 'meal_photos' | 'app_backup';
+type ManagedRole =
+  | 'root'
+  | 'history_sheet'
+  | 'meal_photos'
+  | 'app_backup'
+  | 'recipe_book'
+  | 'recipes';
 
 interface DriveMetaFile {
   id: string;
@@ -629,12 +635,51 @@ export async function writeAppBackupToDrive(
   accessToken: string,
   payload: AppBackupPayload
 ): Promise<{ id: string; updatedAt: number }> {
-  const existing = await findManagedFileByRole(
+  const id = await writeManagedJson(
     accessToken,
     'app_backup',
+    'ketolog-config.json',
+    payload
+  );
+  return { id, updatedAt: payload.updatedAt };
+}
+
+/** Reads a JSON file the app keeps in Drive. Null if there isn't one. */
+export async function readManagedJson(
+  accessToken: string,
+  role: ManagedRole
+): Promise<unknown> {
+  const existing = await findManagedFileByRole(
+    accessToken,
+    role,
     'application/json'
   );
-  const jsonBody = JSON.stringify(payload, null, 2);
+  if (!existing) return null;
+  const res = await fetch(
+    `${GOOGLE_DRIVE_BASE_URL}/files/${encodeURIComponent(existing.id)}?alt=media`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    }
+  );
+  if (!res.ok) throw await parseApiError(res, `Read ${existing.name}`);
+  return res.json();
+}
+
+/** Writes a JSON file in the KetoLog folder, creating it the first time. */
+export async function writeManagedJson(
+  accessToken: string,
+  role: ManagedRole,
+  fileName: string,
+  content: unknown
+): Promise<string> {
+  const existing = await findManagedFileByRole(
+    accessToken,
+    role,
+    'application/json'
+  );
+  const jsonBody = JSON.stringify(content, null, 2);
 
   if (existing) {
     const res = await fetch(
@@ -651,19 +696,19 @@ export async function writeAppBackupToDrive(
     );
 
     if (!res.ok) {
-      throw await parseApiError(res, 'Update KetoLog app backup');
+      throw await parseApiError(res, `Update ${fileName}`);
     }
 
-    return { id: existing.id, updatedAt: payload.updatedAt };
+    return existing.id;
   }
 
   const root = await ensureKetoLogRootFolder(accessToken);
   const boundary = `ketolog_cfg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   const metadata = JSON.stringify({
-    name: 'ketolog-config.json',
+    name: fileName,
     mimeType: 'application/json',
     parents: [root.id],
-    appProperties: { ketologRole: 'app_backup' },
+    appProperties: { ketologRole: role },
   });
 
   const body =
@@ -685,11 +730,11 @@ export async function writeAppBackupToDrive(
   );
 
   if (!res.ok) {
-    throw await parseApiError(res, 'Create KetoLog app backup');
+    throw await parseApiError(res, `Create ${fileName}`);
   }
 
   const created = (await res.json()) as { id: string };
-  return { id: created.id, updatedAt: payload.updatedAt };
+  return created.id;
 }
 
 export async function getDriveWorkspaceStatus(
