@@ -8,6 +8,7 @@ import {
   inferMealTypeForDate,
 } from '@/lib/client-utils';
 import { compressImageFile } from '@/lib/image-utils';
+import { getRecipeTotals } from '@/lib/recipe-math';
 import type { Recipe } from '@/lib/recipe-types';
 import { applySavedRecipes } from '@/lib/saved-recipe-items';
 import type {
@@ -201,11 +202,19 @@ export function useMealComposer(
       );
       return;
     }
-    setReview({
-      mode: 'create',
-      ...result.data,
-      items: applySavedRecipes(result.data.items, savedRecipes, new Date()),
+    const items = applySavedRecipes(result.data.items, savedRecipes, new Date());
+    setReview({ mode: 'create', ...result.data, items });
+    // A saved recipe with foods that have no nutrition logs low numbers
+    const incomplete = savedRecipes.flatMap((recipe) => {
+      if (!items.some((item) => item.recipeId === recipe.id)) return [];
+      const { missing } = getRecipeTotals(recipe);
+      return missing.length > 0 ? [`${recipe.title} (${missing.join(', ')})`] : [];
     });
+    if (incomplete.length > 0) {
+      setReviewError(
+        `Not counted, with no nutrition: ${incomplete.join('; ')}. These numbers are low.`
+      );
+    }
   };
 
   const startManualEntry = () => {

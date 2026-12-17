@@ -11,6 +11,7 @@ import {
 } from '@/lib/leftovers';
 import { inferMealTypeForDate } from '@/lib/client-utils';
 import { liveBook, revertChanges } from '@/lib/recipe-book';
+import { getRecipeTotals } from '@/lib/recipe-math';
 import { printFiles, recipeToText, type PrintFile } from '@/lib/recipe-share';
 import { describeRecipe } from '@/lib/recipe-text';
 import type { Draft } from '@/lib/recipe-drafts';
@@ -47,6 +48,8 @@ export interface LogRequest {
   eaten?: boolean;
   /** Takes it from the leftovers without asking, and asks nothing after */
   quiet?: boolean;
+  /** Decided by the form the owner saw: true schedules, false logs */
+  later?: boolean;
 }
 
 /** A yes-or-no question, sometimes with a number of servings to change. */
@@ -57,6 +60,8 @@ export interface RecipeQuestion {
   no: string;
   servings?: number;
   answer: (yes: boolean, servings: number) => void;
+  /** Closing it does nothing, rather than counting as No */
+  cancelable?: boolean;
 }
 
 export interface SaveHow {
@@ -92,6 +97,9 @@ export function useRecipes(
   const book = useMemo(() => liveBook(storedBook), [storedBook]);
   const bookRef = useRef(book);
   bookRef.current = book;
+  /** With deleted items, so a new recipe can't take a deleted one's id */
+  const storedRef = useRef(storedBook);
+  storedRef.current = storedBook;
   const [question, setQuestion] = useState<RecipeQuestion | null>(null);
   const questionRef = useRef<RecipeQuestion | null>(null);
   const [docStates, setDocStates] = useState<Record<string, DocState>>({});
@@ -130,7 +138,6 @@ export function useRecipes(
     setQuestion(questionRef.current);
   };
 
-  /** Closing the question without an answer counts as No. */
   const answerQuestion = useCallback((yes: boolean, servings?: number) => {
     const q = questionRef.current;
     questionRef.current = null;
@@ -138,8 +145,25 @@ export function useRecipes(
     q?.answer(yes, servings ?? q.servings ?? 0);
   }, []);
 
+  /** Closing without an answer: No, unless the question can be left unanswered. */
+  const dismissQuestion = useCallback(() => {
+    if (questionRef.current?.cancelable) {
+      questionRef.current = null;
+      setQuestion(null);
+    } else {
+      answerQuestion(false);
+    }
+  }, [answerQuestion]);
+
   const schedule = useCallback(
-    (req: LogRequest, batchId: string | null) => {
+    (req: LogRequest, from: string | null) => {
+      // "From your leftovers" is held by the oldest batch, the first eaten
+      const batchId =
+        from === ANY_BATCH
+          ? ([...bookRef.current.batches]
+              .filter((x) => x.recipeId === req.recipeId)
+              .sort((a, b) => a.madeOn.localeCompare(b.madeOn))[0]?.id ?? null)
+          : from;
       const plan: Plan = {
         id: req.planId ?? makeId('plan'),
         recipeId: req.recipeId,
@@ -254,10 +278,12 @@ export function useRecipes(
     (req: LogRequest) => {
       const recipe = find(req.recipeId);
       if (!recipe || !(req.servings > 0)) return;
+      const now =
+        req.later !== undefined
+          ? !req.later
+          : req.eaten || hasMealStarted(req.day, req.meal, new Date());
       const go = (batchId: string | null) =>
-        req.eaten || hasMealStarted(req.day, req.meal, new Date())
-          ? void log(req, batchId)
-          : schedule(req, batchId);
+        now ? void log(req, batchId) : schedule(req, batchId);
       if (req.batchId !== undefined) return go(req.batchId);
 
       const left = getServingsLeft(bookRef.current.batches, recipe.id);
@@ -268,6 +294,7 @@ export function useRecipes(
         note: `You have ${formatServings(left)} of ${recipe.title.toLowerCase()} left.`,
         no: 'No, a new batch',
         answer: (yes) => go(yes ? ANY_BATCH : null),
+        cancelable: true,
       });
     },
     [log, schedule]
@@ -359,22 +386,38 @@ export function useRecipes(
     [change, showToast]
   );
 
-  /** Writes the recipe's Google Doc, keeping any Doc edited by hand. */
+  /** Recipes whose Doc is being written, and those saved again meanwhile */
+  const writingDocs = useRef(new Set<string>());
+  const docAgain = useRef(new Set<string>());
+
+  /**
+   * Writes the recipe's Google Doc, keeping any Doc edited by hand. One write
+   * at a time per recipe: a save made meanwhile follows with the newest
+   * version, so it knows the Doc the first one made.
+   */
   const saveDoc = useCallback(
-    async (recipe: Recipe) => {
+    async (recipe: Recipe): Promise<void> => {
+      if (writingDocs.current.has(recipe.id)) {
+        docAgain.current.add(recipe.id);
+        return;
+      }
       if (!driveConnected) {
         setDocStates((s) => ({ ...s, [recipe.id]: 'no-drive' }));
         return;
       }
       setDocStates((s) => ({ ...s, [recipe.id]: 'saving' }));
+      writingDocs.current.add(recipe.id);
       const result = await api.saveRecipeDoc(
         recipe,
         folderId,
         recipe.docModifiedTime ?? null
       );
+      writingDocs.current.delete(recipe.id);
       if (!result.ok || !result.data.driveFileId) {
         if (!result.ok && api.isDriveAuthExpired(result)) markDriveExpired();
         setDocStates((s) => ({ ...s, [recipe.id]: 'failed' }));
+        // Save to Drive tries again with the newest version
+        docAgain.current.delete(recipe.id);
         return;
       }
       const { driveFileId, modifiedTime, madeNew } = result.data;
@@ -389,6 +432,16 @@ export function useRecipes(
       }));
       if (madeNew) {
         showToast('The Google Doc was edited by hand, so this was saved as a new Doc beside it.');
+      }
+      if (docAgain.current.delete(recipe.id)) {
+        const latest = bookRef.current.recipes.find((r) => r.id === recipe.id);
+        if (latest) {
+          void saveDoc({
+            ...latest,
+            driveFileId,
+            ...(modifiedTime ? { docModifiedTime: modifiedTime } : {}),
+          });
+        }
       }
     },
     [driveConnected, folderId, markDriveExpired, showToast, update]
@@ -432,9 +485,11 @@ export function useRecipes(
           variationOf: base.id,
         };
       } else {
+        // A recipe deleted while its changes waited is saved as a new one
+        const taken = storedRef.current.recipes.some((r) => r.id === draftRecipe.id);
         recipe = {
           ...content,
-          id: draftRecipe.id,
+          id: taken ? makeId('recipe') : draftRecipe.id,
           title: how.title.trim() || content.title,
           portionsMade: how.servings > 0 ? how.servings : content.portionsMade,
           cookedOn: today,
@@ -514,9 +569,17 @@ export function useRecipes(
       });
   }, [book.recipes]);
 
-  /** A starred recipe tapped as a favorite: 1 serving, now. */
+  /**
+   * A starred recipe tapped as a favorite: 1 serving, now. One with foods
+   * that have no nutrition opens the form instead, which says so.
+   */
   const quickLog = useCallback(
     (recipeId: string) => {
+      const recipe = find(recipeId);
+      if (recipe && getRecipeTotals(recipe).missing.length > 0) {
+        setLogging({ recipeId });
+        return;
+      }
       const now = new Date();
       logOrSchedule({
         recipeId,
@@ -578,6 +641,7 @@ export function useRecipes(
     quickLog,
     question,
     answerQuestion,
+    dismissQuestion,
     logOrSchedule,
     ateIt,
     unschedule,

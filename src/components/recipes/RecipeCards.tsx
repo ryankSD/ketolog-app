@@ -143,7 +143,7 @@ export function LeftoverCard({ recipe, batch, plans, now, today, stillHave, onOp
 export function ToMakeCard({ recipe, plans, now, onOpen, ...actions }: { recipe: Recipe; plans: Plan[]; now: Date; onOpen: () => void } & PlanActions) {
   return (
     <li className={`${CARD} pb-1`}>
-      <button type="button" onClick={onOpen} className="block min-h-8 w-full rounded-control text-left font-semibold leading-tight">
+      <button type="button" onClick={onOpen} className="-my-2 flex min-h-12 w-full items-center rounded-control text-left font-semibold leading-tight">
         {recipe.title}
       </button>
       <PlanRows plans={plans} now={now} {...actions} />

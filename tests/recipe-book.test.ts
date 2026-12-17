@@ -220,3 +220,26 @@ test('undo puts back only what one action changed', () => {
   assert.equal(undone.batches.find((b) => b.id === 'b2')?.deleted, true);
   assert.equal(undone.plans[0].deleted, undefined);
 });
+
+test('undo keeps later changes to the same item', () => {
+  const before = book;
+  const after = { ...book, batches: [{ ...batch, servingsLeft: 0.5 }] };
+  // Later: "Still have this?" answered, on the same batch
+  const now = { ...after, batches: [{ ...after.batches[0], stillHaveAsked: true }] };
+  const undone = revertChanges(now, before, after);
+  assert.equal(undone.batches[0].servingsLeft, 1.5);
+  assert.equal(undone.batches[0].stillHaveAsked, true);
+});
+
+test('undo leaves a field alone that was changed again since', () => {
+  const before = book;
+  const after = { ...book, batches: [{ ...batch, servingsLeft: 0.5 }] };
+  const now = { ...after, batches: [{ ...after.batches[0], servingsLeft: 0.25 }] };
+  assert.equal(revertChanges(now, before, after).batches[0].servingsLeft, 0.25);
+});
+
+test('undo of a field the change added takes it away', () => {
+  const before = book;
+  const after = { ...book, recipes: [{ ...recipe, starred: true }] };
+  assert.equal(revertChanges(after, before, after).recipes[0].starred, undefined);
+});

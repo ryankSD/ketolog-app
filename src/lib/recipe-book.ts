@@ -322,8 +322,9 @@ export function liveBook(book: RecipeBook): RecipeBook {
 }
 
 /**
- * Undoes one change: each item `after` changed goes back to how it was
- * `before`, and an item it added is deleted. Other changes made since stay.
+ * Undoes one change: each field it changed goes back to how it was `before`,
+ * unless that field was changed again since, and an item it added is deleted.
+ * Other changes made since, even to the same item, stay.
  */
 export function revertChanges(
   current: RecipeBook,
@@ -336,16 +337,29 @@ export function revertChanges(
     changed: T[]
   ): T[] => {
     const previous = new Map(old.map((item) => [item.id, item]));
-    const touched = new Set(
+    const touched = new Map(
       changed
         .filter((item) => previous.get(item.id) !== item)
-        .map((item) => item.id)
+        .map((item) => [item.id, item])
     );
-    return now.map((item) =>
-      touched.has(item.id)
-        ? (previous.get(item.id) ?? { ...item, deleted: true })
-        : item
-    );
+    return now.map((item) => {
+      const done = touched.get(item.id);
+      if (!done) return item;
+      const was = previous.get(item.id);
+      if (!was) return { ...item, deleted: true };
+      const fields = new Set([...Object.keys(was), ...Object.keys(done)]);
+      fields.delete('updatedAt');
+      const next = { ...item } as Record<string, unknown>;
+      let reverted = false;
+      for (const key of fields) {
+        const k = key as keyof T;
+        if (done[k] === was[k] || item[k] !== done[k]) continue;
+        reverted = true;
+        if (was[k] === undefined) delete next[key];
+        else next[key] = was[k];
+      }
+      return reverted ? (next as T) : item;
+    });
   };
   return {
     ...current,

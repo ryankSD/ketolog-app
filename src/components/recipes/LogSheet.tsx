@@ -14,6 +14,8 @@ export interface LogEntry {
   servings: number;
   day: string;
   meal: MealType;
+  /** As the button said: Schedule rather than Log */
+  later: boolean;
 }
 
 /** Three days back to six ahead: "Tue, Dec 15", "Yesterday", "Saturday" */
@@ -48,7 +50,7 @@ export function LogSheet({ recipe, note, plan, start, onSave, onUnschedule, onCl
   const [meal, setMeal] = useState<MealType>(plan?.meal ?? inferMealTypeForDate(now));
   const noDay = day === '';
   const later = !noDay && !hasMealStarted(day, meal, now);
-  const { perPortion } = getRecipeTotals(recipe);
+  const { perPortion, missing } = getRecipeTotals(recipe);
   const label = noDay ? 'Save' : later ? 'Schedule' : 'Log';
 
   return (
@@ -77,6 +79,12 @@ export function LogSheet({ recipe, note, plan, start, onSave, onUnschedule, onCl
           <b>{formatNumber(getNetCarbs(perPortion) * servings)}g</b> net carbs,{' '}
           <b>{formatNumber(Math.round(perPortion.calories * servings))}</b> calories
         </p>
+        {missing.length > 0 && (
+          <p className="mt-1 text-meta font-semibold text-danger">
+            Not counted: {missing.join(', ')}. With no nutrition for{' '}
+            {missing.length === 1 ? 'it' : 'them'}, these numbers are low.
+          </p>
+        )}
         <p className="mt-1 min-h-10 text-meta text-ink-muted">
           {noDay
             ? `Takes it off your schedule.${plan?.batchId ? ' It stays in your leftovers.' : ''}`
@@ -90,7 +98,7 @@ export function LogSheet({ recipe, note, plan, start, onSave, onUnschedule, onCl
         <Button
           className="flex-1"
           disabled={!noDay && !(servings > 0)}
-          onClick={() => (noDay ? onUnschedule() : onSave({ servings, day, meal }))}
+          onClick={() => (noDay ? onUnschedule() : onSave({ servings, day, meal, later }))}
         >
           {label}
         </Button>
@@ -107,13 +115,14 @@ interface QuestionSheetProps {
   /** Asks for a number of servings with the answer */
   servings?: number;
   onAnswer: (yes: boolean, servings?: number) => void;
+  onClose: () => void;
 }
 
 /** One question after logging, such as "Save the other 3 servings?" */
-export function QuestionSheet({ title, note, yes, no, servings, onAnswer }: QuestionSheetProps) {
+export function QuestionSheet({ title, note, yes, no, servings, onAnswer, onClose }: QuestionSheetProps) {
   const [amount, setAmount] = useState(servings ?? 0);
   return (
-    <Sheet title={title} description={note} onClose={() => onAnswer(false)}>
+    <Sheet title={title} description={note} onClose={onClose}>
       <SheetBody>
         {servings !== undefined && (
           <div className="mt-2">

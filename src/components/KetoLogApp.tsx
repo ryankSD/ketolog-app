@@ -206,6 +206,7 @@ export function KetoLogApp() {
           no={recipes.question.no}
           servings={recipes.question.servings}
           onAnswer={recipes.answerQuestion}
+          onClose={recipes.dismissQuestion}
         />
       )}
 

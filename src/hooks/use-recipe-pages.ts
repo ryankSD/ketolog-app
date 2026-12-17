@@ -38,7 +38,7 @@ export function useRecipePages(app: KetoLog, { view, openScreen }: Navigation) {
     const left = lastView.current === 'recipe' && view !== 'recipe';
     lastView.current = view;
     if (!left || !chat.current) return;
-    const keep = isUnsaved(chat.current, book.recipes);
+    const keep = chat.sending || isUnsaved(chat.current, book.recipes);
     chat.close();
     if (keep) showToast('Kept on this phone. Not saved yet.');
   }, [book.recipes, chat, showToast, view]);

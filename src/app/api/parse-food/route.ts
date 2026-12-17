@@ -189,18 +189,32 @@ function readSavedRecipes(value: unknown): SavedRecipeRef[] {
   );
 }
 
-/** Keeps the link to a saved recipe only if it names one that was sent. */
+/**
+ * Keeps the link to a saved recipe only if it names one that was sent. With
+ * no amount it is 1 serving, which the review form can change; the recipe's
+ * own numbers are used either way.
+ */
 function readRecipeLink(
   raw: { recipeId?: unknown; servings?: unknown },
   saved: SavedRecipeRef[]
 ): { recipeId: string; recipeServings: number } | Record<string, never> {
+  if (typeof raw.recipeId !== 'string' || !saved.some((r) => r.id === raw.recipeId)) {
+    return {};
+  }
   const servings = Number(raw.servings);
-  return typeof raw.recipeId === 'string' &&
-    saved.some((r) => r.id === raw.recipeId) &&
-    Number.isFinite(servings) &&
-    servings > 0
-    ? { recipeId: raw.recipeId, recipeServings: Math.min(servings, 100) }
-    : {};
+  return {
+    recipeId: raw.recipeId,
+    recipeServings: Number.isFinite(servings) && servings > 0 ? Math.min(servings, 100) : 1,
+  };
+}
+
+/** Every word of a saved recipe's name is in the message: "my turkey chili" */
+function namesSavedRecipe(input: string, saved: SavedRecipeRef[]): boolean {
+  const said = new Set(tokenizeMeaningfulWords(input));
+  return saved.some((r) => {
+    const words = tokenizeMeaningfulWords(r.title);
+    return words.length > 0 && words.every((w) => said.has(w));
+  });
 }
 
 function tokenizeMeaningfulWords(text: string): string[] {
@@ -418,10 +432,7 @@ export async function POST(request: NextRequest) {
     }
   } else if (
     // KetoLog's own recipes are checked by name before Drive is searched
-    !hasFilenameOverlap(
-      input,
-      savedRecipes.map((r) => ({ id: r.id, name: r.title, mimeType: '' }))
-    ) &&
+    !namesSavedRecipe(input, savedRecipes) &&
     shouldSearchDrive({
       input,
       photoCount: validImages.length,

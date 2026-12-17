@@ -63,8 +63,25 @@ export function useRecipeChat(
   const [openId, setOpenId] = useState<string | null>(null);
   /** Earlier versions of the open recipe, for Undo */
   const [previous, setPrevious] = useState<Array<Recipe | null>>([]);
-  /** The draft waiting for an answer */
-  const [sendingId, setSendingId] = useState<string | null>(null);
+  /** Drafts waiting for an answer. Each draft asks one thing at a time. */
+  const [sendingIds, setSendingIds] = useState<ReadonlySet<string>>(new Set());
+  const sendingRef = useRef<ReadonlySet<string>>(new Set());
+  const setSending = useCallback((id: string, on: boolean) => {
+    const next = new Set(sendingRef.current);
+    if (on) next.add(id);
+    else next.delete(id);
+    sendingRef.current = next;
+    setSendingIds(next);
+  }, []);
+  /** Changing a recipe while an answer about it is on its way would be lost */
+  const busy = useCallback(
+    (id: string) => {
+      if (!sendingRef.current.has(id)) return false;
+      setError('Wait for the answer, then change it.');
+      return true;
+    },
+    []
+  );
   const [error, setError] = useState<string | null>(null);
   /** Names of foods whose nutrition is being looked up */
   const [lookingUp, setLookingUp] = useState<ReadonlySet<string>>(new Set());
@@ -256,8 +273,8 @@ export function useRecipeChat(
       const message = text.trim();
       const id = openRef.current;
       const draft = draftOf(id);
-      if (sendingId !== null || !message || !id || !draft) return false;
-      setSendingId(id);
+      if (!message || !id || !draft || sendingRef.current.has(id)) return false;
+      setSending(id, true);
       setError(null);
 
       const history = draft.messages.map((m) => ({ from: m.from, text: m.text }));
@@ -269,7 +286,7 @@ export function useRecipeChat(
         preferences: preferencesRef.current,
         ...(file ? { file } : {}),
       });
-      setSendingId(null);
+      setSending(id, false);
       const now = draftOf(id);
       if (!now) return false;
 
@@ -316,7 +333,7 @@ export function useRecipeChat(
       });
       return true;
     },
-    [change, commitTo, fillIn, lookUpOptions, say, sendingId]
+    [change, commitTo, fillIn, lookUpOptions, say, setSending]
   );
 
   const findOptionFood = useCallback(
@@ -332,7 +349,7 @@ export function useRecipeChat(
       const id = openRef.current;
       const current = draftOf(id)?.recipe;
       // A change on its way back from Gemini would overwrite this one
-      if (!id || !current || sendingId === id) return;
+      if (!id || !current || busy(id)) return;
       const next = applyOption(current, option, findOptionFood, makeId);
       change(id, next, `Done: ${option.label}.`);
       for (const ingredient of next.ingredients) {
@@ -342,7 +359,7 @@ export function useRecipeChat(
         }
       }
     },
-    [change, fillIn, findOptionFood, sendingId]
+    [busy, change, fillIn, findOptionFood]
   );
 
   /**
@@ -370,7 +387,7 @@ export function useRecipeChat(
       const draftId = openRef.current;
       const current = draftOf(draftId)?.recipe;
       const before = current?.ingredients.find((i) => i.id === id);
-      if (!draftId || !current || !before) return;
+      if (!draftId || !current || !before || busy(draftId)) return;
       change(
         draftId,
         {
@@ -389,7 +406,7 @@ export function useRecipeChat(
         }));
       }
     },
-    [change, update]
+    [busy, change, update]
   );
 
   /** Stops asking for a photo of this food's label. */
@@ -408,7 +425,7 @@ export function useRecipeChat(
       const draftId = openRef.current;
       const current = draftOf(draftId)?.recipe;
       const removed = current?.ingredients.find((i) => i.id === id);
-      if (!draftId || !current || !removed) return;
+      if (!draftId || !current || !removed || busy(draftId)) return;
       change(
         draftId,
         {
@@ -418,14 +435,14 @@ export function useRecipeChat(
         `Removed the ${removed.name}.`
       );
     },
-    [change]
+    [busy, change]
   );
 
   const undo = useCallback(() => {
     const id = openRef.current;
     const draft = draftOf(id);
     const before = previous[previous.length - 1];
-    if (!id || !draft || !before) return;
+    if (!id || !draft || !before || busy(id)) return;
     // Foods found since that version still belong to its ingredients
     const found = new Map(
       draft.recipe?.ingredients.map((i) => [`${i.id} ${i.name}`, i.food])
@@ -444,7 +461,7 @@ export function useRecipeChat(
       ],
     });
     setPrevious(previous.slice(0, -1));
-  }, [commitTo, previous]);
+  }, [busy, commitTo, previous]);
 
   /** Opens a new recipe, brought in from `original` if given. */
   const startNew = useCallback(
@@ -475,10 +492,17 @@ export function useRecipeChat(
     [open, store]
   );
 
-  /** Leaves the open recipe. It stays on the phone only if it has changes. */
+  /**
+   * Leaves the open recipe. It stays on the phone only if it has changes, or
+   * an answer is on its way, which then arrives under "Not saved yet".
+   */
   const close = useCallback(() => {
     const draft = draftOf(openRef.current);
-    if (draft && !isUnsaved(draft, recipesRef.current)) {
+    if (
+      draft &&
+      !sendingRef.current.has(draft.id) &&
+      !isUnsaved(draft, recipesRef.current)
+    ) {
       store(draftsRef.current.filter((d) => d !== draft));
     }
     open(null);
@@ -511,7 +535,7 @@ export function useRecipeChat(
   const revert = useCallback(() => {
     const draft = draftOf(openRef.current);
     const base = recipesRef.current.find((r) => r.id === draft?.baseId);
-    if (!draft || !base) return;
+    if (!draft || !base || busy(draft.id)) return;
     commitTo(draft.id, {
       recipe: base,
       messages: [
@@ -520,7 +544,7 @@ export function useRecipeChat(
       ],
     });
     setPrevious([]);
-  }, [commitTo]);
+  }, [busy, commitTo]);
 
   /** Forgets one offer to remember a preference. */
   const dismissPreference = useCallback(
@@ -558,7 +582,7 @@ export function useRecipeChat(
     needsLabel,
     skipLabel,
     messages,
-    sending: sendingId !== null && sendingId === openId,
+    sending: openId !== null && sendingIds.has(openId),
     error,
     lookingUp,
     send,
