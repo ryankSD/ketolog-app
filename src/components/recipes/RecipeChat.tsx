@@ -1,7 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowUp, ChevronDown, Loader2, MessageCircle } from 'lucide-react';
+import {
+  ArrowUp,
+  Camera,
+  ChevronDown,
+  Loader2,
+  MessageCircle,
+  X,
+} from 'lucide-react';
 import { useAutoGrow } from '@/hooks/use-auto-grow';
 import { useDismissable } from '@/hooks/use-dismissable';
 import type {
@@ -88,13 +95,63 @@ function Message({
   );
 }
 
+/** Asks for a photo of a label that couldn't be found. */
+function LabelRequest({
+  name,
+  onPhoto,
+  onSkip,
+}: {
+  name: string;
+  onPhoto: (photo: File) => void;
+  onSkip: () => void;
+}) {
+  const photoRef = useRef<HTMLInputElement>(null);
+  return (
+    <div
+      role="status"
+      className="mb-2.5 rounded-control bg-selected pb-2.5 pl-3.5 pr-1.5 text-meta"
+    >
+      <div className="flex items-start justify-between gap-1">
+        <p className="min-w-0 break-words py-3">
+          I couldn’t find a label for the <b>{name}</b>. If it’s nearby, can you
+          take a photo of it?
+        </p>
+        <IconButton aria-label={`Skip the label for ${name}`} onClick={onSkip}>
+          <X />
+        </IconButton>
+      </div>
+      <input
+        ref={photoRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const photo = e.target.files?.[0];
+          e.target.value = '';
+          if (photo) onPhoto(photo);
+        }}
+      />
+      <Button size="sm" onClick={() => photoRef.current?.click()}>
+        <Camera />
+        Take a photo
+      </Button>
+    </div>
+  );
+}
+
 /**
  * The conversation, pinned to the bottom. It opens over the recipe for
  * questions and answers, and folds down to the latest change when the recipe
  * is what matters.
  */
-export function RecipeChat({ chat }: { chat: RecipeChatState }) {
-  const { recipe, messages, sending, error } = chat;
+export function RecipeChat({
+  chat,
+  onLabelPhoto,
+}: {
+  chat: RecipeChatState;
+  onLabelPhoto: (ingredientId: string, photo: File) => void;
+}) {
+  const { recipe, messages, sending, error, needsLabel } = chat;
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const textRef = useAutoGrow(text);
@@ -205,6 +262,15 @@ export function RecipeChat({ chat }: { chat: RecipeChatState }) {
             </button>
           )}
         </div>
+      )}
+
+      {needsLabel && !sending && (
+        <LabelRequest
+          key={needsLabel.id}
+          name={needsLabel.name}
+          onPhoto={(photo) => onLabelPhoto(needsLabel.id, photo)}
+          onSkip={() => chat.skipLabel(needsLabel.name)}
+        />
       )}
 
       {error && <Notice className="mb-2.5">{error}</Notice>}

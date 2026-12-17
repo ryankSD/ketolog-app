@@ -19,16 +19,17 @@ export function useFoodLookup() {
     []
   );
 
+  /** Null if it failed or found nothing, undefined if a newer request began. */
   const run = useCallback(
     async <T>(
       task: () => Promise<api.ApiResult<T>>,
       problem: string
-    ): Promise<T | null> => {
+    ): Promise<T | null | undefined> => {
       const id = ++latest.current;
       setBusy(true);
       setError(null);
       const result = await task();
-      if (latest.current !== id) return null;
+      if (latest.current !== id) return undefined;
       setBusy(false);
       if (result.ok) return result.data;
       setError(
@@ -68,7 +69,7 @@ export function useFoodLookup() {
         'The label search didn’t work'
       );
       if (label) setResults((foods) => [label, ...(foods ?? [])]);
-      return label !== null;
+      return Boolean(label);
     },
     [run]
   );
@@ -89,12 +90,12 @@ export function useFoodLookup() {
         wasRead = result.ok;
         return result;
       }, 'The photo couldn’t be read');
-      if (!label && wasRead) {
+      if (label === null && wasRead) {
         setError(
           'The label couldn’t be read. Try a closer photo, or type the numbers.'
         );
       }
-      return label;
+      return label ?? null;
     },
     [run]
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, ExternalLink, Loader2 } from 'lucide-react';
 import { useFoodLookup } from '@/hooks/use-food-lookup';
 import {
@@ -9,7 +9,7 @@ import {
   readOunces,
   replaceOunces,
 } from '@/lib/ingredient-line';
-import { labelToFood, type LabelValues } from '@/lib/label';
+import { labelToFood, UNNAMED_LABEL, type LabelValues } from '@/lib/label';
 import type { FoodMatch, Ingredient, Nutrition } from '@/lib/recipe-types';
 import { Button } from '../ui/button';
 import { NumberField, SearchField, TextField } from '../ui/field';
@@ -18,6 +18,8 @@ import { Sheet, SheetBody, SheetFooter } from '../ui/sheet';
 
 interface IngredientSheetProps {
   ingredient: Ingredient;
+  /** A photo already taken. Opens on its numbers, to check and save */
+  labelPhoto?: File;
   onSave: (values: Pick<Ingredient, 'line' | 'grams' | 'food'>) => void;
   onRemove: () => void;
   onClose: () => void;
@@ -75,11 +77,12 @@ function FoodSource({ food }: { food: FoodMatch }) {
 /** Changes one ingredient: its line, its weight, or where its numbers are from. */
 export function IngredientSheet({
   ingredient,
+  labelPhoto,
   onSave,
   onRemove,
   onClose,
 }: IngredientSheetProps) {
-  const [step, setStep] = useState<Step>('edit');
+  const [step, setStep] = useState<Step>(labelPhoto ? 'label' : 'edit');
   const [line, setLine] = useState(ingredient.line);
   const [grams, setGrams] = useState(ingredient.grams);
   const [food, setFood] = useState(ingredient.food);
@@ -87,6 +90,22 @@ export function IngredientSheet({
   const [label, setLabel] = useState(() => makeEmptyLabel(ingredient.name));
   const lookup = useFoodLookup();
   const photoRef = useRef<HTMLInputElement>(null);
+
+  const { readPhoto } = lookup;
+  const fillFromPhoto = useCallback(
+    async (photo: File) => {
+      const read = await readPhoto(photo);
+      if (!read) return;
+      // A close-up of the numbers doesn't show what the product is
+      const productName =
+        read.productName === UNNAMED_LABEL ? ingredient.name : read.productName;
+      setLabel({ ...read, productName });
+    },
+    [ingredient.name, readPhoto]
+  );
+  useEffect(() => {
+    if (labelPhoto) void fillFromPhoto(labelPhoto);
+  }, [fillFromPhoto, labelPhoto]);
 
   // A line such as "9 oz steak" and the weight say the same thing
   const changeLine = (next: string) => {
@@ -185,7 +204,7 @@ export function IngredientSheet({
       <Sheet
         title="Use the label"
         description="For one serving, as printed"
-        onBack={() => setStep('search')}
+        onBack={labelPhoto ? undefined : () => setStep('search')}
         onClose={onClose}
       >
         <SheetBody>
@@ -194,11 +213,10 @@ export function IngredientSheet({
             type="file"
             accept="image/*"
             hidden
-            onChange={async (e) => {
+            onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
-              const read = file && (await lookup.readPhoto(file));
-              if (read) setLabel(read);
+              if (file) void fillFromPhoto(file);
             }}
           />
           <Button
@@ -246,7 +264,12 @@ export function IngredientSheet({
         <SheetFooter>
           <Button
             disabled={label.servingGrams <= 0 || !label.productName.trim()}
-            onClick={() => choose(labelToFood(label))}
+            onClick={() => {
+              const next = labelToFood(label);
+              // Asked for by the chat, so there is nothing else to edit
+              if (labelPhoto) onSave({ line, grams, food: next });
+              else choose(next);
+            }}
           >
             Use these numbers
           </Button>

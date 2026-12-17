@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { labelToFood, readLabel, readLabelValues } from '../src/lib/label.ts';
+import {
+  getOpenedPages,
+  labelToFood,
+  readLabel,
+  readLabelValues,
+} from '../src/lib/label.ts';
 
 const raw = {
   found: true,
@@ -15,7 +20,10 @@ const raw = {
   sugarAlcoholsGrams: 0,
   sourceUrl: 'https://miraclenoodle.com/angel-hair',
 };
-const pages = [{ uri: 'https://search.example/redirect/1', title: 'miraclenoodle.com' }];
+const pages = [
+  'https://shop.example/noodles',
+  'https://www.miraclenoodle.com/products/angel-hair',
+];
 
 test('a label per serving becomes values per 100 g', () => {
   const food = readLabel(raw, pages);
@@ -24,17 +32,18 @@ test('a label per serving becomes values per 100 g', () => {
   assert.equal(food?.brand, 'Miracle Noodle');
   assert.equal(food?.per100g.totalCarbsGrams, 6);
   assert.equal(food?.per100g.fiberGrams, 4);
-  assert.equal(food?.sourceUrl, 'https://miraclenoodle.com/angel-hair');
+  // The page that was opened, not the address AI wrote
+  assert.equal(food?.sourceUrl, pages[1]);
 });
 
-test('numbers are refused when no page was found', () => {
+test('numbers are refused when no page was opened', () => {
   assert.equal(readLabel(raw, []), null);
   assert.equal(readLabel({ ...raw, found: false }, pages), null);
 });
 
-test('a link Google did not return is replaced by one it did', () => {
+test('a link to a site that was not opened is replaced by one that was', () => {
   const food = readLabel({ ...raw, sourceUrl: 'https://made-up.example/x' }, pages);
-  assert.equal(food?.sourceUrl, pages[0].uri);
+  assert.equal(food?.sourceUrl, pages[0]);
 });
 
 test('a label with a missing number is refused', () => {
@@ -55,4 +64,17 @@ test('a typed or photographed label needs no page', () => {
   assert.equal(food.source, 'label');
   assert.equal(food.per100g.totalCarbsGrams, 6);
   assert.equal(food.sourceUrl, undefined);
+});
+
+test('only pages that really opened count', () => {
+  const opened = {
+    retrievedUrl: 'https://a.example/1',
+    urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_SUCCESS',
+  };
+  const failed = {
+    retrievedUrl: 'https://b.example/2',
+    urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_ERROR',
+  };
+  assert.deepEqual(getOpenedPages([failed, opened, {}]), ['https://a.example/1']);
+  assert.deepEqual(getOpenedPages(undefined), []);
 });

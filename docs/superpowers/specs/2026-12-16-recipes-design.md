@@ -55,7 +55,8 @@ Macros are the ingredient's weight multiplied by values from USDA FoodData Centr
 
 - Most amounts are already in ounces. Spoons, cloves and cups are converted to grams, and the converted weight is shown.
 - AI turns "baby bella mushrooms" into a database search. The app shows which food was matched, and the owner can change it.
-- Packaged foods, such as shirataki noodles, use the label. The app looks for it: USDA's packaged foods first, then a Google search by Gemini, which must copy the numbers from a page and give its link. Without a brand, it uses a common one and says which. Typing the label or reading it from a photo is the fallback.
+- Packaged foods, such as shirataki noodles, use the label. The app looks for it: USDA's packaged foods first, then a Google search by Gemini, which must copy the numbers from a page and give its link. Without a brand, it uses a common one and says which. The numbers are refused unless Gemini has a record of opening a page, because without one it gives believable wrong ones. If nothing is found, the chat asks for a photo of the label. Typing it is the last resort.
+- A label that says 0g carbs may be rounding down, as Kikkoman soy sauce does. If USDA measured a few grams in the same plain food, the measured food is used.
 - An ingredient with no match is marked "no data" and the total says it is incomplete. It never silently counts as zero.
 - Matches are remembered, so a correction is made only once.
 

@@ -81,6 +81,8 @@ export function useRecipeChat({
   const [error, setError] = useState<string | null>(null);
   /** Names of foods whose nutrition is being looked up */
   const [lookingUp, setLookingUp] = useState<ReadonlySet<string>>(new Set());
+  /** Names of foods no label was found for, until a photo or a skip */
+  const [unlabeled, setUnlabeled] = useState<ReadonlySet<string>>(new Set());
   /** Foods found for suggested changes, by lowercased name */
   const [optionFoods, setOptionFoods] = useState<Record<string, FoodMatch>>({});
 
@@ -158,7 +160,9 @@ export function useRecipeChat({
           return null;
         }
         const label = await api.findLabel(name);
-        return label.ok ? label.data : null;
+        if (label.ok && label.data) return label.data;
+        setUnlabeled((names) => new Set(names).add(name));
+        return null;
       } finally {
         setLookingUp((names) => {
           const next = new Set(names);
@@ -358,6 +362,17 @@ export function useRecipeChat({
     [change, update]
   );
 
+  /** Stops asking for a photo of this food's label. */
+  const skipLabel = useCallback(
+    (name: string) =>
+      setUnlabeled((names) => {
+        const next = new Set(names);
+        next.delete(name);
+        return next;
+      }),
+    []
+  );
+
   const removeIngredient = useCallback(
     (id: string) => {
       const current = saved.current.recipe;
@@ -403,6 +418,7 @@ export function useRecipeChat({
     commit(EMPTY_DRAFT);
     setPrevious([]);
     setOptionFoods({});
+    setUnlabeled(new Set());
     setError(null);
   }, [commit]);
 
@@ -411,9 +427,15 @@ export function useRecipeChat({
     [recipe]
   );
 
+  /** The next ingredient to ask for a label photo of */
+  const needsLabel =
+    recipe?.ingredients.find((i) => !i.food && unlabeled.has(i.name)) ?? null;
+
   return {
     recipe,
     totals,
+    needsLabel,
+    skipLabel,
     messages,
     sending,
     error,

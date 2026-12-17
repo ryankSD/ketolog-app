@@ -17,6 +17,11 @@ const PREPARATION = new Set([
 /** Below this many grams of carbs, missing fiber can't matter. */
 const TRACE_CARBS = 1;
 const CLOSE_ENOUGH = 0.6;
+/**
+ * A label can print 0g for up to half a gram in a one-tablespoon serving.
+ * Above this many grams per 100 g, rounding can't be the reason.
+ */
+const ROUNDS_TO_ZERO = 7;
 
 export function normalizeFoodQuery(query: string): string {
   return SYNONYMS.reduce(
@@ -44,18 +49,38 @@ export function isCloseMatch(query: string, food: FoodMatch): boolean {
   return getCoverage(query, food.name) >= CLOSE_ENOUGH;
 }
 
-/** The closest food, or null when none is close enough. Earlier wins a tie. */
-export function pickFood(query: string, foods: FoodMatch[]): FoodMatch | null {
+function pickClosest(query: string, foods: FoodMatch[]): FoodMatch | null {
   let best: FoodMatch | null = null;
   let bestCoverage = 0;
   for (const food of foods) {
     const coverage = getCoverage(query, food.name);
-    if (coverage >= CLOSE_ENOUGH && coverage > bestCoverage) {
+    // A packaged food has to cover every word, or it may be another brand
+    const enough = food.brand ? 1 : CLOSE_ENOUGH;
+    if (coverage >= enough && coverage > bestCoverage) {
       best = food;
       bestCoverage = coverage;
     }
   }
   return best;
+}
+
+/** The closest food, or null when none is close enough. Earlier wins a tie. */
+export function pickFood(query: string, foods: FoodMatch[]): FoodMatch | null {
+  const best = pickClosest(query, foods);
+  if (!best?.brand || best.per100g.totalCarbsGrams > 0) return best;
+
+  // The label says no carbs. If the same food has a few when measured in a
+  // lab, they were rounded away, so use the measured food.
+  const brandWords = new Set(toWords(best.brand));
+  const plainName = toWords(query)
+    .filter((word) => !brandWords.has(word))
+    .join(' ');
+  const measured = pickClosest(
+    plainName,
+    foods.filter((food) => !food.brand)
+  );
+  const carbs = measured?.per100g.totalCarbsGrams ?? 0;
+  return carbs > TRACE_CARBS && carbs <= ROUNDS_TO_ZERO ? measured : best;
 }
 
 /** Best first: covers the words asked for, then raw, then the plainest name. */

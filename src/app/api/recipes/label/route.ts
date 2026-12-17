@@ -1,8 +1,16 @@
-import { GoogleGenAI, Type, type Schema } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type, type Schema } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
-import { readLabel, readLabelValues } from '@/lib/label';
+import {
+  getOpenedPages,
+  readLabel,
+  readLabelValues,
+  UNNAMED_LABEL,
+} from '@/lib/label';
 
 export const maxDuration = 60;
+
+/** Leaves time to answer before the server's own limit */
+const SEARCH_TIMEOUT_MS = 50_000;
 
 const amount: Schema = { type: Type.NUMBER, nullable: true };
 
@@ -27,20 +35,36 @@ const LABEL_SCHEMA: Schema = {
 };
 
 const SYSTEM_INSTRUCTION = `You find the Nutrition Facts label of one food product. Follow these rules strictly:
-1. ALWAYS use Google Search. Prefer the maker's own page, then a large grocery store.
+1. ALWAYS use Google Search, then open the page you copy from. Prefer the maker's own page, then a large grocery store. Open at most 3 pages.
 2. Copy the numbers for one serving exactly as the page shows them. NEVER estimate, calculate or recall a number. Use null for any number the page does not show.
 3. servingGrams is the serving's weight in grams as printed on the label.
 4. If no brand is named, choose the most widely sold US brand of that food and give its name in brand.
-5. Use 0 for fiber or sugar alcohols only if the label shows 0, or the whole label is shown and does not list them.
+5. Use 0 for fiber or sugar alcohols only if the label shows 0, or the whole label is shown and does not list them. Copy "less than 1g" as 0 for fiber and 1 for carbohydrate.
 6. If you can't find a real label, set found to false.
 7. sourceUrl is the page you copied from.`;
 
 const PHOTO_INSTRUCTION = `You copy the Nutrition Facts label in a photo. Follow these rules strictly:
 1. Copy the numbers for one serving exactly as printed. NEVER estimate or recall a number. Use null for any you can't read.
 2. servingGrams is the serving's weight in grams as printed.
-3. Use 0 for fiber or sugar alcohols if the label doesn't list them.
-4. productName and brand are from the package if they show. Otherwise productName is "Label" and brand is empty.
+3. Use 0 for fiber or sugar alcohols if the label doesn't list them. Copy "less than 1g" as 0 for fiber and 1 for carbohydrate.
+4. productName and brand are from the package if they show. Otherwise productName is "${UNNAMED_LABEL}" and brand is empty.
 5. If there is no readable label, set found to false. Leave sourceUrl empty.`;
+
+/** Gemini records Google's redirect links. This finds where one leads. */
+async function followRedirect(link: string): Promise<string> {
+  if (!link.startsWith('https://vertexaisearch.cloud.google.com/')) return link;
+  try {
+    const res = await fetch(link, {
+      method: 'HEAD',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(5000),
+    });
+    const target = res.headers.get('location');
+    return target?.startsWith('https://') ? target : link;
+  } catch {
+    return link;
+  }
+}
 
 /** Finds a packaged food's label on the web. `food` is null if there is none. */
 export async function GET(request: NextRequest) {
@@ -64,17 +88,19 @@ export async function GET(request: NextRequest) {
       contents: `Find the Nutrition Facts label for: ${name}`,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
-        tools: [{ googleSearch: {} }],
+        // Opening pages is what leaves a record that a page was really read
+        tools: [{ googleSearch: {} }, { urlContext: {} }],
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        httpOptions: { timeout: SEARCH_TIMEOUT_MS },
         responseMimeType: 'application/json',
         responseSchema: LABEL_SCHEMA,
         temperature: 0,
       },
     });
-    const chunks =
-      response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
-    const pages = chunks.flatMap(({ web }) =>
-      web?.uri ? [{ uri: web.uri, title: web.title ?? '' }] : []
+    const opened = getOpenedPages(
+      response.candidates?.[0]?.urlContextMetadata?.urlMetadata
     );
+    const pages = await Promise.all(opened.map(followRedirect));
     return NextResponse.json({
       food: readLabel(JSON.parse(response.text ?? 'null'), pages),
     });

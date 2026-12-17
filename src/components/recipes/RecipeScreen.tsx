@@ -22,7 +22,9 @@ interface RecipeScreenProps {
   onFinish: (recipe: Recipe, finished: FinishedRecipe) => void;
 }
 
-type OpenSheet = { kind: 'ingredient'; id: string } | { kind: 'finish' | 'discard' };
+type OpenSheet =
+  | { kind: 'ingredient'; id: string; labelPhoto?: File }
+  | { kind: 'finish' | 'discard' };
 
 /** A recipe being written, with the conversation that writes it below. */
 export function RecipeScreen({ chat, onBack, onFinish }: RecipeScreenProps) {
@@ -121,13 +123,21 @@ export function RecipeScreen({ chat, onBack, onFinish }: RecipeScreenProps) {
           ref={dockRef}
           className="fixed inset-x-0 bottom-0 z-5 border-t border-edge bg-canvas pb-[calc(10px+var(--safe-b))] pt-2.5 shadow-dock"
         >
-          <RecipeChat chat={chat} />
+          <RecipeChat
+            chat={chat}
+            onLabelPhoto={(id, labelPhoto) =>
+              setSheet({ kind: 'ingredient', id, labelPhoto })
+            }
+          />
         </div>
 
         {editing && (
           <IngredientSheet
             key={editing.id}
             ingredient={editing}
+            labelPhoto={
+              sheet?.kind === 'ingredient' ? sheet.labelPhoto : undefined
+            }
             onSave={(values) => {
               chat.editIngredient(editing.id, values);
               closeSheet();

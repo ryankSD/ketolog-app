@@ -1,12 +1,5 @@
 import type { FoodMatch, Nutrition } from './recipe-types';
 
-/** A page Google returned for the search. */
-export interface SearchPage {
-  uri: string;
-  /** Usually the site, such as "miraclenoodle.com" */
-  title: string;
-}
-
 const toAmount = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
     ? value
@@ -14,22 +7,35 @@ const toAmount = (value: unknown): number | null =>
 const toText = (value: unknown): string =>
   typeof value === 'string' ? value.trim() : '';
 
-/** The link AI gave, if Google really returned that site; otherwise one it did. */
-function pickSource(claimed: string, pages: SearchPage[]): string {
+function getSite(link: string): string | null {
   try {
-    const { protocol, hostname } = new URL(claimed);
-    const site = hostname.replace(/^www\./, '');
-    if (
-      protocol === 'https:' &&
-      pages.some(({ title }) => title.toLowerCase().includes(site))
-    ) {
-      return claimed;
-    }
+    return new URL(link).hostname.replace(/^www\./, '');
   } catch {
-    // Not a link
+    return null;
   }
-  return pages[0].uri;
 }
+
+/** The opened page on the site AI named. AI's own link may not exist. */
+function pickSource(claimed: string, pages: string[]): string {
+  const site = getSite(claimed);
+  return pages.find((page) => site && getSite(page) === site) ?? pages[0];
+}
+
+/** Gemini's record of the pages it opened, without those that failed. */
+export function getOpenedPages(
+  records:
+    | Array<{ retrievedUrl?: string; urlRetrievalStatus?: string }>
+    | undefined
+): string[] {
+  return (records ?? []).flatMap(({ retrievedUrl, urlRetrievalStatus }) =>
+    retrievedUrl && urlRetrievalStatus === 'URL_RETRIEVAL_STATUS_SUCCESS'
+      ? [retrievedUrl]
+      : []
+  );
+}
+
+/** What AI calls a photographed label that doesn't name the product. */
+export const UNNAMED_LABEL = 'Label';
 
 /** The numbers printed on a label, for one serving. */
 export interface LabelValues {
@@ -103,10 +109,10 @@ export function labelToFood(
 }
 
 /**
- * Reads a label AI copied from a web page. Null unless a search really found
- * pages, so the numbers aren't a guess.
+ * Reads a label AI copied from a web page. Null unless it really opened a
+ * page: without one, AI gives believable numbers that are wrong.
  */
-export function readLabel(raw: unknown, pages: SearchPage[]): FoodMatch | null {
+export function readLabel(raw: unknown, pages: string[]): FoodMatch | null {
   const label = readLabelValues(raw);
   if (!label || pages.length === 0) return null;
   const claimed = toText((raw as Record<string, unknown>).sourceUrl);

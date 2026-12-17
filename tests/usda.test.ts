@@ -121,3 +121,32 @@ test('without a brand, the generic food is used', () => {
 test('nothing is picked when nothing is close', () => {
   assert.equal(pickFood('cremini mushrooms', search('mushroom', 'mushrooms')), null);
 });
+
+test('another brand is never used for the brand that was named', () => {
+  const cacique = packaged('PORK AL PASTOR', 'CACIQUE');
+  assert.equal(pickFood("Trader Joe's Al Pastor Pork", [cacique]), null);
+  // With no brand named, a common one will do
+  assert.equal(pickFood('al pastor pork', [cacique]), cacique);
+});
+
+const noCarbs = (food: ReturnType<typeof packaged>) => ({
+  ...food,
+  per100g: { ...food.per100g, totalCarbsGrams: 0 },
+});
+
+test('a label rounded down to no carbs gives way to the measured food', () => {
+  const kikkoman = noCarbs(packaged('KIKKOMAN, SOY SAUCE', 'KIKKOMAN'));
+  const foods = [...search('tamari', 'soy sauce'), kikkoman];
+  const picked = pickFood('Kikkoman soy sauce', foods);
+  assert.equal(picked?.brand, undefined);
+  assert.ok(picked!.per100g.totalCarbsGrams > 4);
+});
+
+test('a product that really has no carbs keeps its label', () => {
+  const sugarFree = noCarbs(packaged('KETCHUP', 'G HUGHES'));
+  const regular = toFoodMatch({
+    ...raw({ 203: 1, 204: 0, 205: 27, 291: 0.3 }),
+    description: 'Ketchup',
+  })!;
+  assert.equal(pickFood('G Hughes ketchup', [regular, sugarFree]), sugarFree);
+});

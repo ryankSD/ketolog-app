@@ -13,6 +13,9 @@ export const maxDuration = 60;
 
 const MAX_HISTORY = 12;
 
+/** Leaves time to answer before the server's own limit */
+const CHAT_TIMEOUT_MS = 50_000;
+
 const INGREDIENT_FIELDS: Record<string, Schema> = {
   id: { type: Type.STRING },
   name: { type: Type.STRING },
@@ -186,6 +189,7 @@ export async function POST(request: NextRequest) {
         responseMimeType: 'application/json',
         responseSchema: CHAT_SCHEMA,
         temperature: 0.4,
+        httpOptions: { timeout: CHAT_TIMEOUT_MS },
       },
     });
     const reply = readChatReply(JSON.parse(response.text ?? 'null'));
