@@ -16,8 +16,10 @@ They have the energy to enter data while creating a recipe, and not after eating
 
 - Opens from the Log tab or the Recipes tab. Both open the same screen.
 - Starts from what's on hand: "beef and broccoli, 9 oz steak".
-- The owner asks for changes in plain words: "add mushrooms", "velvet the beef", "get it under 8g a portion". The recipe updates in place.
-- Each ingredient shows its amount and net carbs. The total per portion sits next to what's left today.
+- It reads like a normal recipe while it is being written: "Serving size: 2", then lines such as "1 medium onion, diced (4 oz)", then steps. The app says "serving", not "portion".
+- Net carbs, calories, fat and protein stay at the top, per serving, with a switch to the whole recipe. Ingredients don't show their own net carbs or the USDA food they matched.
+- The chat stays at the bottom. A question, such as "how can I make this lower?", gets an answer and changes nothing. Suggestions show the net carbs the app works out for them. The recipe changes only when the owner picks one or says to do it.
+- The latest change shows by the chat, with Undo.
 - Changing an amount recalculates at once, without AI.
 
 ### 2. Finish
@@ -44,7 +46,7 @@ They have the energy to enter data while creating a recipe, and not after eating
 ## Rules
 
 - Nothing is logged to Google Health until the owner confirms it was eaten. Planned and thrown-out portions never reach Google Health or the history sheet.
-- AI writes the recipe. It does not supply the nutrition numbers.
+- AI writes the recipe. It does not estimate nutrition. It may copy numbers from a label it found or was shown, with the source kept.
 - Correcting an amount updates portions not yet eaten. Logged ones stay as they are unless the owner chooses to update them.
 
 ## Where the numbers come from
@@ -53,7 +55,7 @@ Macros are the ingredient's weight multiplied by values from USDA FoodData Centr
 
 - Most amounts are already in ounces. Spoons, cloves and cups are converted to grams, and the converted weight is shown.
 - AI turns "baby bella mushrooms" into a database search. The app shows which food was matched, and the owner can change it.
-- Packaged foods, such as shirataki noodles, use the label: typed in, or read from a photo as the app does today.
+- Packaged foods, such as shirataki noodles, use the label. The app looks for it: USDA's packaged foods first, then a Google search by Gemini, which must copy the numbers from a page and give its link. Without a brand, it uses a common one and says which. Typing the label or reading it from a photo is the fallback.
 - An ingredient with no match is marked "no data" and the total says it is incomplete. It never silently counts as zero.
 - Matches are remembered, so a correction is made only once.
 
