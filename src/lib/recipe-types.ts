@@ -1,3 +1,5 @@
+import type { MealType } from './types';
+
 export interface Nutrition {
   calories: number;
   fatGrams: number;
@@ -37,41 +39,77 @@ export interface RecipeStep {
   text: string;
 }
 
+/** A file in the owner's Drive that a recipe was brought in from */
+export interface OriginalFile {
+  id: string;
+  name: string;
+  mimeType: string;
+}
+
 export interface Recipe {
   id: string;
   title: string;
   portionsMade: number;
   ingredients: Ingredient[];
   steps: RecipeStep[];
-  /** Local YYYY-MM-DD */
+  /** Local YYYY-MM-DD it was last made, or saved if never made */
   cookedOn: string;
+  /** The Google Doc KetoLog saved it as */
   driveFileId?: string;
+  /** When KetoLog last wrote that Doc, to notice edits made by hand */
+  docModifiedTime?: string;
+  /** How many batches were logged */
+  made?: number;
+  /** In the food favorites, as 1 serving */
+  starred?: boolean;
+  /** The recipe this one was made from */
+  variationOf?: string;
+  /** Brought in from this file, which KetoLog never changes */
+  original?: OriginalFile;
+  /** Changed in KetoLog since it was brought in */
+  edited?: boolean;
+  /** Kept so that another device's copy can't bring it back */
+  deleted?: boolean;
   /** When it last changed, so two devices' copies can be merged */
   updatedAt?: number;
 }
 
-export interface Portion {
+/** What is left of one cooking of a recipe */
+export interface Batch {
   id: string;
   recipeId: string;
-  /** In portions: 0.5 is half of one */
-  amount: number;
-  /** Local YYYY-MM-DD, or null for no plan */
-  plannedDate: string | null;
-  status: 'left' | 'eaten' | 'tossed';
-  /** The Google Health entry made when it was eaten */
-  logEntryName?: string;
-  /** Local day "Not yet" was last tapped */
-  snoozedOn?: string;
+  /** Any amount: 2.5 is two and a half servings */
+  servingsLeft: number;
+  /** Local YYYY-MM-DD */
+  madeOn: string;
+  /** "Still have this?" was answered */
   stillHaveAsked?: boolean;
-  /** When it last changed, so two devices' copies can be merged */
+  /** Eaten up or tossed */
+  deleted?: boolean;
+  updatedAt?: number;
+}
+
+/** Food scheduled for a day and meal. Nothing is logged until it is eaten. */
+export interface Plan {
+  id: string;
+  recipeId: string;
+  /** The leftovers it comes from, or null if it isn't made yet */
+  batchId: string | null;
+  servings: number;
+  /** Local YYYY-MM-DD */
+  day: string;
+  meal: MealType;
+  /** Eaten, not eaten, or taken off the schedule */
+  deleted?: boolean;
   updatedAt?: number;
 }
 
 export interface RecipeBook {
-  version: 1;
+  version: 2;
   updatedAt: number;
   recipes: Recipe[];
-  portions: Portion[];
+  batches: Batch[];
+  plans: Plan[];
   /** Foods the owner chose or confirmed, by lowercased ingredient name */
   foodMatches: Record<string, FoodMatch>;
 }

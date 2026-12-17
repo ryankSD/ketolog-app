@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import * as api from '@/lib/api-client';
-import { addPortions } from '@/lib/fridge';
 import type { Recipe } from '@/lib/recipe-types';
 import type { useAuth } from './use-auth';
 import type { usePreferences } from './use-preferences';
@@ -67,12 +66,6 @@ export function useRecipeFinish(
       update((book) => ({
         ...book,
         recipes: [...book.recipes.filter((r) => r.id !== recipe.id), recipe],
-        portions: addPortions(
-          book.portions,
-          recipe,
-          days,
-          days.map((_, i) => `${recipe.id}-${i + 1}`)
-        ),
       }));
       if (driveConnected) {
         showToast('Recipe saved');

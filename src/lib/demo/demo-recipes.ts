@@ -38,39 +38,150 @@ export const DEMO_FOODS: FoodMatch[] = [
   food('Onions, raw', 40, 0, 1, 9, 1),
 ];
 
-/** One batch that made two portions, with half of one eaten. */
+/** Invented values for the sample recipes only, not USDA's. */
+const MORE = {
+  turkey: food('Turkey, ground, raw', 150, 8, 19, 0, 0),
+  tomato: food('Tomatoes, canned, crushed', 32, 0.3, 1.6, 7, 2),
+  pepper: food('Peppers, sweet, red, raw', 31, 0.3, 1, 6, 2),
+  oil: food('Oil, olive', 884, 100, 0, 0, 0),
+  pork: food('Pork, ground, raw', 260, 21, 17, 0, 0),
+  soy: food('Soy sauce', 53, 0.6, 8, 5, 0.8),
+  mozzarella: food('Cheese, mozzarella', 300, 22, 22, 2.2, 0),
+  almond: food('Almond flour', 600, 50, 21, 20, 11),
+  egg: food('Egg, whole, raw', 143, 9.5, 12.6, 0.7, 0),
+  creamCheese: food('Cheese, cream', 350, 34, 6, 5.5, 0),
+};
+
+/** Sample recipes: two with leftovers and a day, one to make, two favorites. */
 export function makeDemoRecipeBook(
   dateKeyDaysAgo: (days: number) => string
 ): RecipeBook {
-  const [chicken, cabbage, , mushrooms, cream, butter] = DEMO_FOODS;
+  const [chicken, cabbage, , mushrooms, cream, butter, garlic, onion] =
+    DEMO_FOODS;
+  const F = MORE;
+  let n = 0;
+  const line = (text: string, name: string, grams: number, f: FoodMatch) => ({
+    id: `demo-i${n++}`,
+    name,
+    section: '',
+    line: text,
+    grams,
+    food: f,
+  });
+  const steps = (...list: string[]) =>
+    list.map((s) => {
+      const [title, text] = s.split('|');
+      return { title, text };
+    });
+  const dough = (flour: number) => [
+    line('1½ cups shredded mozzarella', 'mozzarella', 170, F.mozzarella),
+    line('¾ cup almond flour', 'almond flour', flour, F.almond),
+    line('2 tbsp cream cheese', 'cream cheese', 29, F.creamCheese),
+    line('1 large egg', 'egg', 50, F.egg),
+  ];
+  const doughSteps = steps(
+    'Melt the cheeses|Microwave the mozzarella and cream cheese for 60 seconds, then stir.',
+    'Make the dough|Mix in the almond flour and egg until smooth.',
+    'Bake|Roll thin and bake at 425°F until golden, about 12 minutes.'
+  );
   return {
-    version: 1,
+    version: 2,
     updatedAt: 1,
     recipes: [
       {
-        id: 'demo-recipe',
+        id: 'demo-chicken',
         title: 'Creamy chicken and cabbage',
         portionsMade: 2,
         cookedOn: dateKeyDaysAgo(1),
+        made: 1,
+        driveFileId: 'demo-doc-chicken',
         updatedAt: 1,
         ingredients: [
-          { id: 'i1', name: 'chicken thighs', section: '', line: '4 chicken thighs', grams: 340, food: chicken },
-          { id: 'i2', name: 'green cabbage', section: '', line: '¼ small green cabbage, sliced', grams: 227, food: cabbage },
-          { id: 'i3', name: 'white mushrooms', section: '', line: '6 white mushrooms, sliced', grams: 113, food: mushrooms },
-          { id: 'i4', name: 'heavy cream', section: '', line: '¼ cup heavy cream', grams: 60, food: cream },
-          { id: 'i5', name: 'butter', section: '', line: '1 tbsp butter', grams: 14, food: butter },
+          line('4 chicken thighs', 'chicken thighs', 340, chicken),
+          line('¼ small green cabbage, sliced', 'green cabbage', 227, cabbage),
+          line('6 white mushrooms, sliced', 'white mushrooms', 113, mushrooms),
+          line('¼ cup heavy cream', 'heavy cream', 60, cream),
+          line('1 tbsp butter', 'butter', 14, butter),
         ],
-        steps: [
-          { title: 'Brown the chicken', text: 'Cook in the butter over medium-high heat, about 6 minutes a side. Set aside.' },
-          { title: 'Cook the vegetables', text: 'Add the cabbage and mushrooms. Cook until soft, about 8 minutes.' },
-          { title: 'Finish', text: 'Stir in the cream, return the chicken and simmer for 3 minutes.' },
+        steps: steps(
+          'Brown the chicken|Cook in the butter over medium-high heat, about 6 minutes a side. Set aside.',
+          'Cook the vegetables|Add the cabbage and mushrooms. Cook until soft, about 8 minutes.',
+          'Finish|Stir in the cream, return the chicken and simmer for 3 minutes.'
+        ),
+      },
+      {
+        id: 'demo-chili',
+        title: 'Turkey chili',
+        portionsMade: 4,
+        cookedOn: dateKeyDaysAgo(2),
+        made: 2,
+        original: { id: 'demo-file-chili', name: 'Turkey chili.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+        updatedAt: 1,
+        ingredients: [
+          line('1½ lb ground turkey', 'ground turkey', 680, F.turkey),
+          line('1 cup crushed tomatoes', 'crushed tomatoes', 240, F.tomato),
+          line('1 red bell pepper, diced', 'red bell pepper', 120, F.pepper),
+          line('½ medium onion, diced', 'onion', 57, onion),
+          line('2 cloves garlic, minced', 'garlic', 6, garlic),
+          line('1 tbsp olive oil', 'olive oil', 14, F.oil),
         ],
+        steps: steps(
+          'Brown the turkey|Cook in the oil over medium-high heat until no pink is left.',
+          'Simmer|Add everything else and simmer for 30 minutes.'
+        ),
+      },
+      {
+        id: 'demo-eggroll',
+        title: 'Egg roll bowl',
+        portionsMade: 3,
+        cookedOn: dateKeyDaysAgo(12),
+        made: 5,
+        driveFileId: 'demo-doc-eggroll',
+        updatedAt: 1,
+        ingredients: [
+          line('1 lb ground pork', 'ground pork', 454, F.pork),
+          line('½ small green cabbage, shredded', 'green cabbage', 400, cabbage),
+          line('2 tbsp soy sauce', 'soy sauce', 32, F.soy),
+          line('3 cloves garlic, minced', 'garlic', 9, garlic),
+        ],
+        steps: steps(
+          'Brown the pork|Cook over medium-high heat until browned.',
+          'Add the cabbage|Stir in the rest and cook until the cabbage is tender.'
+        ),
+      },
+      {
+        id: 'demo-dough',
+        title: 'Keto pizza dough',
+        portionsMade: 4,
+        cookedOn: dateKeyDaysAgo(16),
+        made: 8,
+        starred: true,
+        original: { id: 'demo-file-dough', name: 'Pizza dough recipe card.jpg', mimeType: 'image/jpeg' },
+        updatedAt: 1,
+        ingredients: dough(84),
+        steps: doughSteps,
+      },
+      {
+        id: 'demo-thin',
+        title: 'Thin crust pizza dough',
+        portionsMade: 4,
+        cookedOn: dateKeyDaysAgo(33),
+        made: 1,
+        variationOf: 'demo-dough',
+        driveFileId: 'demo-doc-thin',
+        updatedAt: 1,
+        ingredients: dough(56),
+        steps: doughSteps,
       },
     ],
-    portions: [
-      { id: 'demo-p1', recipeId: 'demo-recipe', amount: 0.5, plannedDate: null, status: 'eaten', updatedAt: 1 },
-      { id: 'demo-p2', recipeId: 'demo-recipe', amount: 0.5, plannedDate: null, status: 'left', updatedAt: 1 },
-      { id: 'demo-p3', recipeId: 'demo-recipe', amount: 1, plannedDate: dateKeyDaysAgo(0), status: 'left', updatedAt: 1 },
+    batches: [
+      { id: 'demo-b1', recipeId: 'demo-chili', servingsLeft: 2.5, madeOn: dateKeyDaysAgo(2), updatedAt: 1 },
+      { id: 'demo-b2', recipeId: 'demo-chicken', servingsLeft: 1, madeOn: dateKeyDaysAgo(1), updatedAt: 1 },
+    ],
+    plans: [
+      { id: 'demo-p1', recipeId: 'demo-chili', batchId: 'demo-b1', servings: 1, day: dateKeyDaysAgo(1), meal: 'LUNCH', updatedAt: 1 },
+      { id: 'demo-p2', recipeId: 'demo-chicken', batchId: 'demo-b2', servings: 1, day: dateKeyDaysAgo(0), meal: 'DINNER', updatedAt: 1 },
+      { id: 'demo-p3', recipeId: 'demo-eggroll', batchId: null, servings: 2, day: dateKeyDaysAgo(-3), meal: 'DINNER', updatedAt: 1 },
     ],
     foodMatches: {},
   };

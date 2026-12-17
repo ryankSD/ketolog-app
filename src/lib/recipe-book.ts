@@ -1,20 +1,27 @@
 import type {
+  Batch,
   FoodMatch,
   Ingredient,
   Nutrition,
-  Portion,
+  OriginalFile,
+  Plan,
   Recipe,
   RecipeBook,
   RecipeStep,
 } from './recipe-types';
+import type { MealType } from './types';
 
 export const EMPTY_BOOK: RecipeBook = {
-  version: 1,
+  version: 2,
   updatedAt: 0,
   recipes: [],
-  portions: [],
+  batches: [],
+  plans: [],
   foodMatches: {},
 };
+
+// Listed here so this file has no runtime imports and Node can test it
+const MEALS: readonly MealType[] = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'];
 
 type Raw = Record<string, unknown>;
 
@@ -110,27 +117,100 @@ export function readRecipe(raw: unknown): Recipe | null {
     steps: readList(raw.steps, readStep),
     cookedOn: raw.cookedOn,
     ...(isText(raw.driveFileId) ? { driveFileId: raw.driveFileId } : {}),
+    ...(isText(raw.docModifiedTime)
+      ? { docModifiedTime: raw.docModifiedTime }
+      : {}),
+    ...(isAmount(raw.made) ? { made: raw.made } : {}),
+    ...(raw.starred === true ? { starred: true } : {}),
+    ...(isText(raw.variationOf) ? { variationOf: raw.variationOf } : {}),
+    ...(readOriginal(raw.original) ?? {}),
+    ...(raw.edited === true ? { edited: true } : {}),
+    ...(raw.deleted === true ? { deleted: true } : {}),
     ...(isAmount(raw.updatedAt) ? { updatedAt: raw.updatedAt } : {}),
   };
 }
 
-function readPortion(raw: Raw): Portion | null {
-  const { id, recipeId, amount, status } = raw;
-  if (!isText(id) || !isText(recipeId) || !isAmount(amount)) return null;
-  if (status !== 'left' && status !== 'eaten' && status !== 'tossed') {
-    return null;
-  }
+function readOriginal(raw: unknown): { original: OriginalFile } | null {
+  if (!isObject(raw) || !isText(raw.id) || !isText(raw.name)) return null;
+  return {
+    original: { id: raw.id, name: raw.name, mimeType: toText(raw.mimeType) },
+  };
+}
+
+function readBatch(raw: Raw): Batch | null {
+  const { id, recipeId, servingsLeft, madeOn } = raw;
+  if (!isText(id) || !isText(recipeId) || !isAmount(servingsLeft)) return null;
+  if (!isDateKey(madeOn)) return null;
   return {
     id,
     recipeId,
-    amount,
-    plannedDate: isDateKey(raw.plannedDate) ? raw.plannedDate : null,
-    status,
-    ...(isText(raw.logEntryName) ? { logEntryName: raw.logEntryName } : {}),
-    ...(isDateKey(raw.snoozedOn) ? { snoozedOn: raw.snoozedOn } : {}),
+    servingsLeft,
+    madeOn,
     ...(raw.stillHaveAsked === true ? { stillHaveAsked: true } : {}),
+    ...(raw.deleted === true ? { deleted: true } : {}),
     ...(isAmount(raw.updatedAt) ? { updatedAt: raw.updatedAt } : {}),
   };
+}
+
+function readPlan(raw: Raw): Plan | null {
+  const { id, recipeId, servings, day, meal } = raw;
+  if (!isText(id) || !isText(recipeId) || !isAmount(servings)) return null;
+  if (!isDateKey(day) || !MEALS.includes(meal as MealType)) return null;
+  return {
+    id,
+    recipeId,
+    batchId: isText(raw.batchId) ? raw.batchId : null,
+    servings,
+    day,
+    meal: meal as MealType,
+    ...(raw.deleted === true ? { deleted: true } : {}),
+    ...(isAmount(raw.updatedAt) ? { updatedAt: raw.updatedAt } : {}),
+  };
+}
+
+/**
+ * The first version kept one item per serving. Each recipe's servings left
+ * become one batch, and those with a day become plans from it.
+ */
+function readPortions(
+  value: unknown,
+  recipes: Recipe[]
+): { batches: Batch[]; plans: Plan[] } {
+  const batches: Batch[] = [];
+  const plans: Plan[] = [];
+  const left = readList(value, (raw) =>
+    raw.status === 'left' && isText(raw.recipeId) && isAmount(raw.amount)
+      ? {
+          recipeId: raw.recipeId,
+          amount: raw.amount,
+          day: isDateKey(raw.plannedDate) ? raw.plannedDate : null,
+        }
+      : null
+  );
+  for (const recipe of recipes) {
+    const mine = left.filter((p) => p.recipeId === recipe.id);
+    if (mine.length === 0) continue;
+    const batchId = `${recipe.id}-left`;
+    batches.push({
+      id: batchId,
+      recipeId: recipe.id,
+      servingsLeft: mine.reduce((sum, p) => sum + p.amount, 0),
+      madeOn: recipe.cookedOn,
+    });
+    mine.forEach(({ amount, day }, i) => {
+      if (day) {
+        plans.push({
+          id: `${batchId}-${i}`,
+          recipeId: recipe.id,
+          batchId,
+          servings: amount,
+          day,
+          meal: 'DINNER',
+        });
+      }
+    });
+  }
+  return { batches, plans };
 }
 
 /** Reads a saved book. Items that can't be read are left out. */
@@ -143,11 +223,19 @@ export function sanitizeRecipeBook(raw: unknown): RecipeBook {
       if (match) foodMatches[name] = match;
     }
   }
+  const recipes = readList(raw.recipes, readRecipe);
+  const leftovers =
+    raw.version === 1 || Array.isArray(raw.portions)
+      ? readPortions(raw.portions, recipes)
+      : {
+          batches: readList(raw.batches, readBatch),
+          plans: readList(raw.plans, readPlan),
+        };
   return {
-    version: 1,
+    version: 2,
     updatedAt: isAmount(raw.updatedAt) ? raw.updatedAt : 0,
-    recipes: readList(raw.recipes, readRecipe),
-    portions: readList(raw.portions, readPortion),
+    recipes,
+    ...leftovers,
     foodMatches,
   };
 }
@@ -170,7 +258,8 @@ function mergeItems<T extends Item>(local: T[], remote: T[]): T[] {
 
 /**
  * Combines two copies item by item, so a device that has been offline can't
- * erase what another one added. The newer copy of each item wins.
+ * erase what another one added. The newer copy of each item wins, and a
+ * deleted item stays deleted.
  */
 export function mergeBooks(
   local: RecipeBook,
@@ -178,10 +267,11 @@ export function mergeBooks(
 ): RecipeBook {
   if (!remote) return local;
   return {
-    version: 1,
+    version: 2,
     updatedAt: Math.max(local.updatedAt, remote.updatedAt),
     recipes: mergeItems(local.recipes, remote.recipes),
-    portions: mergeItems(local.portions, remote.portions),
+    batches: mergeItems(local.batches, remote.batches),
+    plans: mergeItems(local.plans, remote.plans),
     foodMatches:
       local.updatedAt > remote.updatedAt
         ? { ...remote.foodMatches, ...local.foodMatches }
@@ -194,7 +284,8 @@ export function isAhead(merged: RecipeBook, remote: RecipeBook | null): boolean 
   const base = remote ?? EMPTY_BOOK;
   return (
     merged.recipes.some((r) => !base.recipes.includes(r)) ||
-    merged.portions.some((p) => !base.portions.includes(p)) ||
+    merged.batches.some((b) => !base.batches.includes(b)) ||
+    merged.plans.some((p) => !base.plans.includes(p)) ||
     Object.entries(merged.foodMatches).some(
       ([name, match]) => base.foodMatches[name] !== match
     )
@@ -215,6 +306,17 @@ export function stampChanges(
     ...after,
     updatedAt: now,
     recipes: stamp(before.recipes, after.recipes),
-    portions: stamp(before.portions, after.portions),
+    batches: stamp(before.batches, after.batches),
+    plans: stamp(before.plans, after.plans),
+  };
+}
+
+/** The book as the app shows it, without what was deleted. */
+export function liveBook(book: RecipeBook): RecipeBook {
+  return {
+    ...book,
+    recipes: book.recipes.filter((r) => !r.deleted),
+    batches: book.batches.filter((b) => !b.deleted),
+    plans: book.plans.filter((p) => !p.deleted),
   };
 }

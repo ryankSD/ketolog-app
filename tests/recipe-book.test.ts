@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import {
   EMPTY_BOOK,
   isAhead,
+  liveBook,
   mergeBooks,
   sanitizeRecipeBook,
   stampChanges,
 } from '../src/lib/recipe-book.ts';
-import type { Portion, Recipe, RecipeBook } from '../src/lib/recipe-types.ts';
+import type { Batch, Plan, Recipe, RecipeBook } from '../src/lib/recipe-types.ts';
 
 const recipe: Recipe = {
   id: 'r1',
@@ -20,19 +21,28 @@ const recipe: Recipe = {
   cookedOn: '2026-12-16',
   updatedAt: 10,
 };
-const portion: Portion = {
+const batch: Batch = {
+  id: 'b1',
+  recipeId: 'r1',
+  servingsLeft: 1.5,
+  madeOn: '2026-12-16',
+  updatedAt: 10,
+};
+const plan: Plan = {
   id: 'p1',
   recipeId: 'r1',
-  amount: 1,
-  plannedDate: null,
-  status: 'left',
+  batchId: 'b1',
+  servings: 1,
+  day: '2026-12-17',
+  meal: 'DINNER',
   updatedAt: 10,
 };
 const book: RecipeBook = {
-  version: 1,
+  version: 2,
   updatedAt: 10,
   recipes: [recipe],
-  portions: [portion],
+  batches: [batch],
+  plans: [plan],
   foodMatches: {},
 };
 const food = (name: string) => ({
@@ -60,9 +70,71 @@ test('a good book survives being saved and read', () => {
   assert.deepEqual(sanitizeRecipeBook(JSON.parse(JSON.stringify(full))), full);
 });
 
-test('a malformed portion is dropped and the others kept', () => {
-  const portions = [null, { ...portion, amount: 'lots' }, { ...portion, status: '?' }, portion];
-  assert.deepEqual(sanitizeRecipeBook({ ...book, portions }).portions, [portion]);
+test('a malformed batch or plan is dropped and the others kept', () => {
+  const batches = [null, { ...batch, servingsLeft: 'lots' }, { ...batch, madeOn: 'Tuesday' }, batch];
+  const plans = [{ ...plan, meal: 'BRUNCH' }, { ...plan, day: '' }, plan];
+  const read = sanitizeRecipeBook({ ...book, batches, plans });
+  assert.deepEqual(read.batches, [batch]);
+  assert.deepEqual(read.plans, [plan]);
+});
+
+test('portions from the first version become a batch and a plan', () => {
+  const portion = { recipeId: 'r1', status: 'left', plannedDate: null };
+  const read = sanitizeRecipeBook({
+    version: 1,
+    updatedAt: 10,
+    recipes: [recipe],
+    portions: [
+      { ...portion, id: 'a', amount: 1 },
+      { ...portion, id: 'b', amount: 0.5 },
+      { ...portion, id: 'c', amount: 1, plannedDate: '2026-12-18' },
+      { ...portion, id: 'd', amount: 1, status: 'eaten' },
+      { ...portion, id: 'e', amount: 1, status: 'tossed' },
+    ],
+    foodMatches: {},
+  });
+  assert.equal(read.version, 2);
+  assert.equal(read.batches.length, 1);
+  assert.equal(read.batches[0].servingsLeft, 2.5);
+  assert.equal(read.batches[0].madeOn, '2026-12-16');
+  assert.equal(read.plans.length, 1);
+  assert.deepEqual(
+    { ...read.plans[0], id: '' },
+    { id: '', recipeId: 'r1', batchId: read.batches[0].id, servings: 1, day: '2026-12-18', meal: 'DINNER' }
+  );
+});
+
+test('a deleted recipe stays deleted when another device still has it', () => {
+  const deleted = { ...book, updatedAt: 20, recipes: [{ ...recipe, deleted: true, updatedAt: 20 }] };
+  const merged = mergeBooks(book, deleted);
+  assert.equal(merged.recipes[0].deleted, true);
+  assert.equal(mergeBooks(deleted, book).recipes[0].deleted, true);
+});
+
+test('the live book leaves out deleted items', () => {
+  const live = liveBook({
+    ...book,
+    recipes: [recipe, { ...recipe, id: 'r2', deleted: true }],
+    batches: [batch, { ...batch, id: 'b2', deleted: true }],
+    plans: [plan, { ...plan, id: 'p2', deleted: true }],
+  });
+  assert.deepEqual(live.recipes.map((r) => r.id), ['r1']);
+  assert.deepEqual(live.batches.map((b) => b.id), ['b1']);
+  assert.deepEqual(live.plans.map((p) => p.id), ['p1']);
+});
+
+test('the extra recipe details survive being read', () => {
+  const full: Recipe = {
+    ...recipe,
+    made: 2,
+    starred: true,
+    variationOf: 'r0',
+    original: { id: 'f1', name: 'Chili.docx', mimeType: 'application/msword' },
+    edited: true,
+    docModifiedTime: '2026-12-16T10:00:00.000Z',
+    deleted: true,
+  };
+  assert.deepEqual(sanitizeRecipeBook({ ...book, recipes: [full] }).recipes, [full]);
 });
 
 test('an ingredient with a bad weight or food becomes "no data"', () => {
@@ -75,7 +147,7 @@ test('an ingredient with a bad weight or food becomes "no data"', () => {
   assert.equal(read.ingredients[0].food, null);
 });
 
-test('a recipe that makes no portions is dropped', () => {
+test('a recipe that makes no servings is dropped', () => {
   const recipes = [{ ...recipe, portionsMade: 0 }];
   assert.deepEqual(sanitizeRecipeBook({ ...book, recipes }).recipes, []);
 });
@@ -85,18 +157,19 @@ test('merging with nothing in Drive keeps the local book', () => {
 });
 
 test('merging keeps recipes made on each device', () => {
-  const other = { ...book, recipes: [{ ...recipe, id: 'r2' }], portions: [] };
+  const other = { ...book, recipes: [{ ...recipe, id: 'r2' }], batches: [], plans: [] };
   const merged = mergeBooks(book, other);
   assert.deepEqual(merged.recipes.map((r) => r.id).sort(), ['r1', 'r2']);
-  assert.equal(merged.portions.length, 1);
+  assert.equal(merged.batches.length, 1);
+  assert.equal(merged.plans.length, 1);
 });
 
 test('the newer copy of an item wins, whichever book is newer', () => {
-  const eaten: Portion = { ...portion, status: 'eaten', updatedAt: 20 };
-  const remote = { ...book, updatedAt: 20, portions: [eaten] };
+  const eaten: Batch = { ...batch, servingsLeft: 0.5, updatedAt: 20 };
+  const remote = { ...book, updatedAt: 20, batches: [eaten] };
   const staleButRecent = { ...book, updatedAt: 30 };
-  assert.equal(mergeBooks(staleButRecent, remote).portions[0].status, 'eaten');
-  assert.equal(mergeBooks(remote, staleButRecent).portions[0].status, 'eaten');
+  assert.equal(mergeBooks(staleButRecent, remote).batches[0].servingsLeft, 0.5);
+  assert.equal(mergeBooks(remote, staleButRecent).batches[0].servingsLeft, 0.5);
 });
 
 test('food matches are combined, and the newer book wins a conflict', () => {
@@ -110,21 +183,22 @@ test('food matches are combined, and the newer book wins a conflict', () => {
 test('knows whether a merged book has anything Drive lacks', () => {
   const copy = structuredClone(book);
   assert.equal(isAhead(mergeBooks(book, copy), copy), false);
-  const edited = { ...book, portions: [{ ...portion, amount: 0.5, updatedAt: 20 }] };
+  const edited = { ...book, batches: [{ ...batch, servingsLeft: 0.5, updatedAt: 20 }] };
   assert.equal(isAhead(mergeBooks(edited, copy), copy), true);
   assert.equal(isAhead(EMPTY_BOOK, null), false);
   assert.equal(isAhead(book, null), true);
 });
 
 test('only changed items are marked as changed', () => {
-  const second: Portion = { ...portion, id: 'p2' };
-  const before = { ...book, portions: [portion, second] };
+  const second: Batch = { ...batch, id: 'b2' };
+  const before = { ...book, batches: [batch, second] };
   const after = stampChanges(
     before,
-    { ...before, portions: [{ ...portion, amount: 0.5 }, second] },
+    { ...before, batches: [{ ...batch, servingsLeft: 0.5 }, second], plans: [{ ...plan, servings: 2 }] },
     50
   );
   assert.equal(after.updatedAt, 50);
-  assert.deepEqual(after.portions.map((p) => p.updatedAt), [50, 10]);
+  assert.deepEqual(after.batches.map((b) => b.updatedAt), [50, 10]);
+  assert.equal(after.plans[0].updatedAt, 50);
   assert.equal(after.recipes[0].updatedAt, 10);
 });
