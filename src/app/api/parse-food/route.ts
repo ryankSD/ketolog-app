@@ -12,6 +12,7 @@ import {
   refreshGoogleSession,
 } from '@/lib/google-oauth';
 import { sanitizeParsedFoodItem } from '@/lib/nutrition';
+import { hasRecipeCue, shouldSearchDrive } from '@/lib/recipe-lookup';
 import {
   clearDriveSessionCookie,
   getDriveSessionFromCookies,
@@ -36,9 +37,6 @@ const ALLOWED_IMAGE_MIMES = new Set([
   'image/heic',
   'image/heif',
 ]);
-
-const RECIPE_CUE_REGEX =
-  /\b(recipe|my|our|homemade|home-made|batch|from drive|google doc|drive)\b/i;
 
 const STOP_WORDS = new Set([
   'the',
@@ -381,12 +379,18 @@ export async function POST(request: NextRequest) {
         throw error;
       }
     }
-  } else if (input) {
+  } else if (
+    shouldSearchDrive({
+      input,
+      photoCount: validImages.length,
+      attachedFileCount: validDriveFiles.length,
+      hasRecipesFolder: Boolean(recipesFolderId),
+    })
+  ) {
     // Auto-match recipe from Google Drive if user has Drive connected
     const existingDrive = await getDriveSessionFromCookies();
-    const hasRecipeCue = RECIPE_CUE_REGEX.test(input);
 
-    if (existingDrive && (recipesFolderId || hasRecipeCue)) {
+    if (existingDrive) {
       try {
         const valid = await ensureValidSession(existingDrive);
         let activeDrive = valid.session;
@@ -441,7 +445,7 @@ export async function POST(request: NextRequest) {
 
         const shouldRunMatcher =
           candidates.length > 0 &&
-          (hasRecipeCue || hasFilenameOverlap(input, candidates));
+          (hasRecipeCue(input) || hasFilenameOverlap(input, candidates));
 
         if (shouldRunMatcher) {
           const matchedFiles = await selectMatchingDriveRecipes(
