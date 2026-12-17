@@ -10,7 +10,7 @@ import type {
   DriveWorkspaceStatus,
 } from './types';
 
-const GOOGLE_DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3';
+export const GOOGLE_DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3';
 const GOOGLE_SHEETS_BASE_URL = 'https://sheets.googleapis.com/v4';
 const GOOGLE_SHEET_MIME = 'application/vnd.google-apps.spreadsheet';
 
@@ -54,7 +54,7 @@ interface DriveMetaFile {
   parents?: string[];
 }
 
-async function parseApiError(res: Response, label: string): Promise<GoogleDriveApiError> {
+export async function parseApiError(res: Response, label: string): Promise<GoogleDriveApiError> {
   const text = await res.text();
   if (!text) {
     return new GoogleDriveApiError(
@@ -162,6 +162,20 @@ export async function ensureMealPhotosFolder(
   if (existing) return existing;
   const root = await ensureKetoLogRootFolder(accessToken);
   return createDriveFolder(accessToken, 'Meal Photos', 'meal_photos', root.id);
+}
+
+/** Where recipes go when no recipes folder is chosen in Settings. */
+export async function ensureRecipesFolder(
+  accessToken: string
+): Promise<DriveMetaFile> {
+  const existing = await findManagedFileByRole(
+    accessToken,
+    'recipes',
+    GOOGLE_FOLDER_MIME
+  );
+  if (existing) return existing;
+  const root = await ensureKetoLogRootFolder(accessToken);
+  return createDriveFolder(accessToken, 'Recipes', 'recipes', root.id);
 }
 
 export async function findHistorySpreadsheet(

@@ -13,6 +13,7 @@ import { FavoriteEditorModal } from './FavoriteEditorModal';
 import { FavoritesSheet } from './FavoritesSheet';
 import { InsightsTab } from './InsightsTab';
 import { LogScreen } from './LogScreen';
+import { RecipeScreen } from './recipes/RecipeScreen';
 import { SettingsModal } from './SettingsModal';
 import { TopBar } from './TopBar';
 import { IconButton } from './ui/button';
@@ -21,7 +22,7 @@ import { Toast } from './ui/toast';
 export function KetoLogApp() {
   const app = useKetoLog();
   const { auth, preferences, foodLog, composer } = app;
-  const { view, openInsights, closeInsights } = useView();
+  const { view, openScreen, closeScreen } = useView();
   const { theme, changeTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [favoritesOpen, setFavoritesOpen] = useState(false);
@@ -35,19 +36,32 @@ export function KetoLogApp() {
 
   return (
     <>
-      {view === 'log' ? (
+      {view === 'log' && (
         <LogScreen
           app={app}
-          onOpenInsights={openInsights}
+          onOpenInsights={() => openScreen('insights')}
+          onCreateRecipe={() => openScreen('recipe')}
           onOpenSettings={openSettings}
           onOpenFavorites={() => setFavoritesOpen(true)}
         />
-      ) : (
+      )}
+      {view === 'recipe' && (
+        <RecipeScreen
+          chat={app.recipeChat}
+          onBack={closeScreen}
+          onFinish={(recipe, finished) => {
+            app.recipeFinish.finish(recipe, finished);
+            app.recipeChat.clear();
+            closeScreen();
+          }}
+        />
+      )}
+      {view === 'insights' && (
         <>
           <TopBar
             title="Insights"
             back={
-              <IconButton aria-label="Back to the log" onClick={closeInsights}>
+              <IconButton aria-label="Back to the log" onClick={closeScreen}>
                 <ArrowLeft />
               </IconButton>
             }

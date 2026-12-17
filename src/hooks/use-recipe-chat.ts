@@ -176,10 +176,10 @@ export function useRecipeChat({
       const started = session.current;
       const food = await findFood(name, searchTerm);
       const current = saved.current.recipe;
-      const now = current?.ingredients.find((i) => i.id === id);
-      if (session.current !== started || !food || !current || !now) return;
+      const asked = current?.ingredients.find((i) => i.id === id);
+      if (session.current !== started || !food || !current || !asked) return;
       // Changed, or chosen by hand, while this was looking
-      if (now.food || now.name !== name) return;
+      if (asked.food || asked.name !== name) return;
       commit({
         recipe: {
           ...current,
@@ -190,10 +190,19 @@ export function useRecipeChat({
       });
       const { brand } = food;
       if (brand && !name.toLowerCase().includes(brand.toLowerCase())) {
-        say({
-          from: 'app',
-          text: `For the ${name} I used the ${brand} label. If yours is a different brand, tell me which.`,
-        });
+        const note = `I used the ${brand} label for the ${name}. Different brand? Tell me which.`;
+        const { messages: now } = saved.current;
+        const changed = now.findLast((m) => m.isChange !== undefined);
+        // Joins the change it belongs to, so Undo stays beside it
+        if (changed) {
+          commit({
+            messages: now.map((m) =>
+              m === changed ? { ...m, text: `${m.text} ${note}` } : m
+            ),
+          });
+        } else {
+          say({ from: 'app', text: note });
+        }
       }
     },
     [commit, findFood, say]

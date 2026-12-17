@@ -29,3 +29,27 @@ export function formatIngredient(line: string, grams: number | null): string {
   }
   return `${line} (${formatWeight(grams)})`;
 }
+
+/** A weight such as "9 oz", but not "1½ oz", which can't be read as a number */
+const OUNCES = /(?<![\d.½¼¾⅓⅔])(\d+(?:\.\d+)?)(?=\s*(?:oz|ounces?)(?![a-z]))/i;
+
+/** The weight a line gives in ounces, or null if it gives none. */
+export function readOunces(line: string): number | null {
+  const match = OUNCES.exec(line);
+  return match ? Number(match[1]) : null;
+}
+
+export function replaceOunces(line: string, ounces: number): string {
+  return line.replace(OUNCES, String(ounces));
+}
+
+/** Keeps the order in which sections and items first appear. */
+export function groupBySection<T extends { section: string }>(
+  items: T[]
+): Array<{ section: string; items: T[] }> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    groups.set(item.section, [...(groups.get(item.section) ?? []), item]);
+  }
+  return [...groups].map(([section, grouped]) => ({ section, items: grouped }));
+}

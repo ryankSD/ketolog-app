@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readLabel } from '../src/lib/label.ts';
+import { labelToFood, readLabel, readLabelValues } from '../src/lib/label.ts';
 
 const raw = {
   found: true,
@@ -46,4 +46,13 @@ test('a label with a missing number is refused', () => {
 
 test('more carbs than the serving weighs is not a real label', () => {
   assert.equal(readLabel({ ...raw, totalCarbsGrams: 80 }, pages), null);
+});
+
+test('a typed or photographed label needs no page', () => {
+  const label = readLabelValues(raw);
+  assert.equal(label?.servingGrams, 50);
+  const food = labelToFood(label!);
+  assert.equal(food.source, 'label');
+  assert.equal(food.per100g.totalCarbsGrams, 6);
+  assert.equal(food.sourceUrl, undefined);
 });

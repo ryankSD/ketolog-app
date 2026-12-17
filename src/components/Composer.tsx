@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  useEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -10,12 +9,14 @@ import {
 import {
   ArrowUp,
   Camera,
+  ChefHat,
   FileText,
   Image as ImageIcon,
   Loader2,
   Plus,
   X,
 } from 'lucide-react';
+import { useAutoGrow } from '@/hooks/use-auto-grow';
 import { useDismissable } from '@/hooks/use-dismissable';
 import { useParsingStatus } from '@/hooks/use-parsing-status';
 import type { MediaAttachment } from '@/lib/types';
@@ -29,11 +30,10 @@ interface ComposerProps {
   onAddPhotos: (files: FileList) => void;
   onRemoveAttachment: (id: string) => void;
   onOpenRecipes: () => void;
+  onCreateRecipe: () => void;
   parsing: boolean;
   processingPhoto: boolean;
 }
-
-const MAX_TEXT_HEIGHT = 120;
 
 const MENU_ITEM =
   'flex min-h-14 w-full items-center gap-3.5 rounded-control px-3.5 font-semibold hover:bg-surface active:bg-surface [&>svg]:text-accent';
@@ -108,10 +108,11 @@ export function Composer({
   onAddPhotos,
   onRemoveAttachment,
   onOpenRecipes,
+  onCreateRecipe,
   parsing,
   processingPhoto,
 }: ComposerProps) {
-  const textRef = useRef<HTMLTextAreaElement>(null);
+  const textRef = useAutoGrow(value);
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -121,14 +122,6 @@ export function Composer({
 
   const hasContent = value.trim().length > 0 || attachments.length > 0;
   const canSubmit = hasContent && !parsing && !processingPhoto;
-
-  // Grows with the message, up to a limit
-  useEffect(() => {
-    const el = textRef.current;
-    if (!el) return;
-    el.style.height = '';
-    el.style.height = `${Math.min(el.scrollHeight, MAX_TEXT_HEIGHT)}px`;
-  }, [value]);
 
   const submit = () => {
     if (!canSubmit) return;
@@ -208,7 +201,7 @@ export function Composer({
           {menuOpen && (
             <div
               id="composer-menu"
-              className="absolute -left-0.5 bottom-[calc(100%+8px)] w-55 origin-bottom-left animate-pop rounded-panel border-[1.5px] border-line bg-sheet p-1.5 shadow-pop"
+              className="absolute -left-0.5 bottom-[calc(100%+8px)] w-64 origin-bottom-left animate-pop rounded-panel border-[1.5px] border-line bg-sheet p-1.5 shadow-pop"
             >
               <button
                 type="button"
@@ -232,7 +225,15 @@ export function Composer({
                 className={MENU_ITEM}
               >
                 <FileText />
-                Recipe
+                Recipe from Drive
+              </button>
+              <button
+                type="button"
+                onClick={choose(onCreateRecipe)}
+                className={MENU_ITEM}
+              >
+                <ChefHat />
+                Create a recipe
               </button>
             </div>
           )}

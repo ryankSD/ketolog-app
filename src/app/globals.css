@@ -299,3 +299,18 @@
     animation: pulse 2s ease-in-out infinite !important;
   }
 }
+
+/* Paper is white, whatever the theme */
+@media print {
+  :root,
+  :root[data-theme] {
+    color-scheme: light;
+  }
+  html,
+  body {
+    background: none;
+  }
+  body:has(dialog[open]) {
+    overflow: visible;
+  }
+}

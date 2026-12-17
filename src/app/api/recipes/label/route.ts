@@ -1,6 +1,6 @@
 import { GoogleGenAI, Type, type Schema } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
-import { readLabel } from '@/lib/label';
+import { readLabel, readLabelValues } from '@/lib/label';
 
 export const maxDuration = 60;
 
@@ -34,6 +34,13 @@ const SYSTEM_INSTRUCTION = `You find the Nutrition Facts label of one food produ
 5. Use 0 for fiber or sugar alcohols only if the label shows 0, or the whole label is shown and does not list them.
 6. If you can't find a real label, set found to false.
 7. sourceUrl is the page you copied from.`;
+
+const PHOTO_INSTRUCTION = `You copy the Nutrition Facts label in a photo. Follow these rules strictly:
+1. Copy the numbers for one serving exactly as printed. NEVER estimate or recall a number. Use null for any you can't read.
+2. servingGrams is the serving's weight in grams as printed.
+3. Use 0 for fiber or sugar alcohols if the label doesn't list them.
+4. productName and brand are from the package if they show. Otherwise productName is "Label" and brand is empty.
+5. If there is no readable label, set found to false. Leave sourceUrl empty.`;
 
 /** Finds a packaged food's label on the web. `food` is null if there is none. */
 export async function GET(request: NextRequest) {
@@ -75,6 +82,55 @@ export async function GET(request: NextRequest) {
     console.error('Label search error:', error);
     return NextResponse.json(
       { error: 'The label search didn’t work. Try again.' },
+      { status: 502 }
+    );
+  }
+}
+
+/** Reads a photographed label. `label` is null if it can't be read. */
+export async function POST(request: NextRequest) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return NextResponse.json(
+      { error: 'GEMINI_API_KEY is not configured on the server.' },
+      { status: 500 }
+    );
+  }
+
+  let body: { mimeType?: unknown; data?: unknown } | null;
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
+  }
+  const { mimeType, data } = body ?? {};
+  if (
+    typeof data !== 'string' ||
+    typeof mimeType !== 'string' ||
+    !mimeType.startsWith('image/')
+  ) {
+    return NextResponse.json({ error: 'Choose a photo.' }, { status: 400 });
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
+      contents: [{ inlineData: { mimeType, data } }],
+      config: {
+        systemInstruction: PHOTO_INSTRUCTION,
+        responseMimeType: 'application/json',
+        responseSchema: LABEL_SCHEMA,
+        temperature: 0,
+      },
+    });
+    return NextResponse.json({
+      label: readLabelValues(JSON.parse(response.text ?? 'null')),
+    });
+  } catch (error) {
+    console.error('Label photo error:', error);
+    return NextResponse.json(
+      { error: 'The photo couldn’t be read. Try again.' },
       { status: 502 }
     );
   }

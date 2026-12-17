@@ -1,4 +1,5 @@
 import { isDemoMode } from './demo/demo-mode';
+import type { LabelValues } from './label';
 import type { ChatReply } from './recipe-draft';
 import type { FoodMatch, Recipe, RecipeBook } from './recipe-types';
 import type {
@@ -288,6 +289,26 @@ export function findLabel(name: string) {
     'GET',
     withQuery('/api/recipes/label', { q: name }),
     (data) => (data.food as FoodMatch | null | undefined) ?? null
+  );
+}
+
+/** Reads a photo of a label. Null if it can't be read. */
+export function readLabelPhoto(photo: { mimeType: string; data: string }) {
+  return request(
+    'POST',
+    '/api/recipes/label',
+    (data) => (data.label as LabelValues | null | undefined) ?? null,
+    photo
+  );
+}
+
+/** Saves a recipe as a Google Doc and returns the Doc's id. */
+export function saveRecipeDoc(recipe: Recipe, folderId: string | null) {
+  return request(
+    'POST',
+    '/api/recipes/doc',
+    (data) => readString(data.driveFileId) ?? null,
+    { recipe, folderId }
   );
 }
 

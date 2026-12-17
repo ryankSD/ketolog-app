@@ -5,6 +5,7 @@ import {
   ChartNoAxesColumn,
   RefreshCcw,
   Settings2,
+  X,
 } from 'lucide-react';
 import { useDockHeight } from '@/hooks/use-dock-height';
 import type { KetoLog } from '@/hooks/use-ketolog';
@@ -25,8 +26,9 @@ import { EntryList } from './EntryList';
 import { LogControls } from './LogControls';
 import { QuickFavorites } from './QuickFavorites';
 import { TopBar } from './TopBar';
-import { IconButton } from './ui/button';
+import { Button, IconButton } from './ui/button';
 import { ConfirmSheet } from './ui/confirm-sheet';
+import { Notice } from './ui/notice';
 import { Waterline } from './Waterline';
 
 interface LogScreenProps {
@@ -34,6 +36,7 @@ interface LogScreenProps {
   onOpenInsights: () => void;
   onOpenSettings: () => void;
   onOpenFavorites: () => void;
+  onCreateRecipe: () => void;
 }
 
 function getPrompt(day: DayOption | undefined, hasAttachments: boolean): string {
@@ -48,8 +51,9 @@ export function LogScreen({
   onOpenInsights,
   onOpenSettings,
   onOpenFavorites,
+  onCreateRecipe,
 }: LogScreenProps) {
-  const { auth, preferences, foodLog, composer } = app;
+  const { auth, preferences, foodLog, composer, recipeFinish } = app;
   const { selectedDay, dayEntries, loaded } = foodLog;
   const [deleting, setDeleting] = useState<NutritionLogEntry | null>(null);
 
@@ -191,6 +195,26 @@ export function LogScreen({
           onDismissUnsaved={foodLog.dismissUnsaved}
           className="mx-3 mb-2.5 wide:mx-6"
         />
+        {recipeFinish.unsavedDoc && (
+          <Notice
+            className="mx-3 mb-2.5 wide:mx-6"
+            action={
+              <>
+                <Button size="sm" onClick={recipeFinish.retryDoc}>
+                  Retry
+                </Button>
+                <IconButton
+                  aria-label="Dismiss"
+                  onClick={recipeFinish.dismissUnsavedDoc}
+                >
+                  <X className="h-5 w-5" />
+                </IconButton>
+              </>
+            }
+          >
+            {recipeFinish.unsavedDoc.message}
+          </Notice>
+        )}
         <QuickFavorites
           favorites={preferences.favorites}
           onLog={(favorite) => app.tapFavorite(favorite, 'bar')}
@@ -205,6 +229,7 @@ export function LogScreen({
           onAddPhotos={composer.addPhotos}
           onRemoveAttachment={composer.removeAttachment}
           onOpenRecipes={composer.openDrivePicker}
+          onCreateRecipe={onCreateRecipe}
           parsing={composer.parsing}
           processingPhoto={composer.processingPhoto}
         />

@@ -9,6 +9,8 @@ import { useFoodLog } from './use-food-log';
 import { useMealComposer } from './use-meal-composer';
 import { usePreferences } from './use-preferences';
 import { useRecipeBook } from './use-recipe-book';
+import { useRecipeChat } from './use-recipe-chat';
+import { useRecipeFinish } from './use-recipe-finish';
 import { useToast } from './use-toast';
 
 /** Everything the app shell needs, with the startup sequence that links it. */
@@ -21,6 +23,14 @@ export function useKetoLog() {
     auth.markDriveExpired
   );
   const { toast, show: showToast, dismiss: dismissToast } = useToast();
+  // Here rather than on its screen, so an answer still arrives after leaving
+  const recipeChat = useRecipeChat(recipeBook);
+  const recipeFinish = useRecipeFinish(
+    recipeBook,
+    auth,
+    preferences,
+    showToast
+  );
   const foodLog = useFoodLog(auth, setError, showToast, dismissToast);
   const composer = useMealComposer(auth, preferences, foodLog, setError);
 
@@ -112,6 +122,8 @@ export function useKetoLog() {
     auth,
     preferences,
     recipeBook,
+    recipeChat,
+    recipeFinish,
     foodLog,
     composer,
     toast,

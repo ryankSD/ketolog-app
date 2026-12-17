@@ -1,4 +1,5 @@
 import { rankFoods } from '../food-search';
+import type { LabelValues } from '../label';
 import type { ChatReply, DraftIngredient } from '../recipe-draft';
 import type { FoodMatch, Recipe, RecipeBook } from '../recipe-types';
 
@@ -78,6 +79,21 @@ export function makeDemoRecipeBook(
 export function searchDemoFoods(query: string): FoodMatch[] {
   return rankFoods(query, DEMO_FOODS).slice(0, 8);
 }
+
+/** What a photo of any label is read as. Invented. */
+export const DEMO_LABEL: LabelValues = {
+  productName: 'House spice blend',
+  brand: 'Sample Brand',
+  servingGrams: 10,
+  perServing: {
+    calories: 30,
+    fatGrams: 1,
+    proteinGrams: 1,
+    totalCarbsGrams: 5,
+    fiberGrams: 2,
+    sugarAlcoholsGrams: 0,
+  },
+};
 
 export function findDemoLabel(name: string): FoodMatch | null {
   if (!name.includes('noodle')) return null;

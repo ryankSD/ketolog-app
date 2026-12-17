@@ -3,6 +3,7 @@ import { DEFAULT_FAVORITE_TAPS } from '../favorite-taps';
 import { calculateNetCarbs } from '../nutrition';
 import {
   answerDemoChat,
+  DEMO_LABEL,
   findDemoLabel,
   makeDemoRecipeBook,
   searchDemoFoods,
@@ -353,7 +354,13 @@ export async function demoFetch(
     case '/api/recipes/chat':
       return json(answerDemoChat(body as RecipeMessageRequest));
     case '/api/recipes/label':
-      return json({ food: findDemoLabel(query) });
+      return method === 'POST'
+        ? json({ label: DEMO_LABEL })
+        : json({ food: findDemoLabel(query) });
+    case '/api/recipes/doc':
+      return options.get('fail') === 'recipes'
+        ? json({ error: 'Sample error: Drive is unavailable.' }, 503)
+        : json({ driveFileId: 'demo-recipe-doc' });
     case '/api/recipes/foods':
       return json({ foods: searchDemoFoods(query) });
     case '/api/drive/photos':

@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
-export type View = 'log' | 'insights';
+const SCREENS = ['insights', 'recipe'] as const;
+
+type Screen = (typeof SCREENS)[number];
+export type View = 'log' | Screen;
 
 function readView(): View {
-  const state: unknown = window.history.state;
-  return typeof state === 'object' &&
-    state !== null &&
-    (state as { view?: unknown }).view === 'insights'
-    ? 'insights'
-    : 'log';
+  const state = window.history.state as { view?: unknown } | null;
+  return SCREENS.find((screen) => screen === state?.view) ?? 'log';
 }
 
-/** Which screen is showing. Insights opens over the log, so Back closes it. */
+/** Which screen is showing. The others open over the log, so Back closes them. */
 export function useView() {
   const [view, setView] = useState<View>('log');
 
@@ -28,12 +27,12 @@ export function useView() {
     window.scrollTo(0, 0);
   }, [view]);
 
-  const openInsights = useCallback(() => {
-    window.history.pushState({ view: 'insights' }, '');
-    setView('insights');
+  const openScreen = useCallback((screen: Screen) => {
+    window.history.pushState({ view: screen }, '');
+    setView(screen);
   }, []);
 
-  const closeInsights = useCallback(() => window.history.back(), []);
+  const closeScreen = useCallback(() => window.history.back(), []);
 
-  return { view, openInsights, closeInsights };
+  return { view, openScreen, closeScreen };
 }
