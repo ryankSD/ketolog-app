@@ -12,15 +12,20 @@ export interface FoodMatch {
   sourceId: string;
   name: string;
   per100g: Nutrition;
+  /** Set when the numbers are from a packaged product */
+  brand?: string;
+  /** The page a label was read from */
+  sourceUrl?: string;
 }
 
 export interface Ingredient {
   id: string;
+  /** The food alone, such as "onion" */
   name: string;
   /** Heading it is listed under, such as "Sauce" */
   section: string;
-  /** As written in the recipe, such as "1½ tbsp" */
-  amountText: string;
+  /** As a recipe would say it, such as "1 medium onion, diced" */
+  line: string;
   /** Null when the weight isn't known */
   grams: number | null;
   /** Null when no nutrition data has been found */

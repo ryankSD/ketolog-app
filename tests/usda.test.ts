@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   isCloseMatch,
   normalizeFoodQuery,
+  pickFood,
   rankFoods,
   toFoodMatch,
 } from '../src/lib/food-search.ts';
@@ -96,4 +97,27 @@ test('a plain name is a close match for its raw food', () => {
   assert.equal(isCloseMatch('broccoli', search('broccoli', 'broccoli')[0]), true);
   const [oil] = search('avocado', 'avocado oil');
   assert.equal(isCloseMatch('avocado oil', oil), true);
+});
+
+const packaged = (description: string, brandName: string) =>
+  toFoodMatch({
+    ...raw({ 203: 8, 204: 0, 205: 7, 291: 0, 208: 60 }),
+    description,
+    brandName,
+  })!;
+
+test('a named brand beats the generic food', () => {
+  const kikkoman = packaged('SOY SAUCE', 'KIKKOMAN');
+  const foods = [...search('tamari', 'soy sauce'), kikkoman];
+  assert.equal(pickFood('Kikkoman soy sauce', foods), kikkoman);
+  assert.equal(kikkoman.brand, 'KIKKOMAN');
+});
+
+test('without a brand, the generic food is used', () => {
+  const foods = [...search('tamari', 'soy sauce'), packaged('SOY SAUCE', 'KIKKOMAN')];
+  assert.equal(pickFood('soy sauce', foods)?.brand, undefined);
+});
+
+test('nothing is picked when nothing is close', () => {
+  assert.equal(pickFood('cremini mushrooms', search('mushroom', 'mushrooms')), null);
 });

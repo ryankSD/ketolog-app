@@ -44,6 +44,20 @@ export function isCloseMatch(query: string, food: FoodMatch): boolean {
   return getCoverage(query, food.name) >= CLOSE_ENOUGH;
 }
 
+/** The closest food, or null when none is close enough. Earlier wins a tie. */
+export function pickFood(query: string, foods: FoodMatch[]): FoodMatch | null {
+  let best: FoodMatch | null = null;
+  let bestCoverage = 0;
+  for (const food of foods) {
+    const coverage = getCoverage(query, food.name);
+    if (coverage >= CLOSE_ENOUGH && coverage > bestCoverage) {
+      best = food;
+      bestCoverage = coverage;
+    }
+  }
+  return best;
+}
+
 /** Best first: covers the words asked for, then raw, then the plainest name. */
 export function rankFoods(query: string, foods: FoodMatch[]): FoodMatch[] {
   const score = ({ name }: FoodMatch) =>
@@ -101,6 +115,7 @@ export function toFoodMatch(raw: unknown): FoodMatch | null {
     source: 'usda',
     sourceId: String(fdcId ?? ''),
     name: brand ? `${description} (${brand})` : description,
+    ...(brand ? { brand } : {}),
     per100g: {
       calories:
         read('208') ??

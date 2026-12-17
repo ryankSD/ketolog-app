@@ -11,7 +11,7 @@ const broccoli: Ingredient = {
   id: 'i1',
   name: 'Broccoli',
   section: 'Main',
-  amountText: '7 oz',
+  line: '7 oz broccoli',
   grams: 200,
   food: {
     source: 'usda',

@@ -77,6 +77,8 @@ export function readFoodMatch(raw: unknown): FoodMatch | null {
     sourceId: toText(raw.sourceId),
     name: raw.name,
     per100g,
+    ...(isText(raw.brand) ? { brand: raw.brand } : {}),
+    ...(isText(raw.sourceUrl) ? { sourceUrl: raw.sourceUrl } : {}),
   };
 }
 
@@ -86,7 +88,7 @@ function readIngredient(raw: Raw): Ingredient | null {
     id: raw.id,
     name: raw.name,
     section: toText(raw.section),
-    amountText: toText(raw.amountText),
+    line: toText(raw.line) || raw.name,
     grams: isAmount(raw.grams) ? raw.grams : null,
     food: readFoodMatch(raw.food),
   };

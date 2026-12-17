@@ -2,7 +2,8 @@ import { toLocalDateKey } from '../client-utils';
 import { DEFAULT_FAVORITE_TAPS } from '../favorite-taps';
 import { calculateNetCarbs } from '../nutrition';
 import {
-  makeDemoDraft,
+  answerDemoChat,
+  findDemoLabel,
   makeDemoRecipeBook,
   searchDemoFoods,
 } from './demo-recipes';
@@ -10,8 +11,8 @@ import { mergeBooks } from '../recipe-book';
 import type { RecipeBook } from '../recipe-types';
 import type {
   DayNutritionTotals,
-  DraftRecipeRequest,
   ParseFoodRequest,
+  RecipeMessageRequest,
 } from '../api-client';
 import {
   DEFAULT_DAILY_TARGETS,
@@ -349,8 +350,10 @@ export async function demoFetch(
       return json({ backup });
     case '/api/recipes/book':
       return recipes(method, body);
-    case '/api/recipes/draft':
-      return json(makeDemoDraft((body as DraftRecipeRequest).current));
+    case '/api/recipes/chat':
+      return json(answerDemoChat(body as RecipeMessageRequest));
+    case '/api/recipes/label':
+      return json({ food: findDemoLabel(query) });
     case '/api/recipes/foods':
       return json({ foods: searchDemoFoods(query) });
     case '/api/drive/photos':

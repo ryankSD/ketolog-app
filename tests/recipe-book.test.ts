@@ -14,7 +14,7 @@ const recipe: Recipe = {
   title: 'Chili',
   portionsMade: 2,
   ingredients: [
-    { id: 'i1', name: 'Beef', section: 'Main', amountText: '1 lb', grams: 454, food: null },
+    { id: 'i1', name: 'Beef', section: 'Main', line: '1 lb beef', grams: 454, food: null },
   ],
   steps: [{ title: 'Cook', text: 'Brown the beef.' }],
   cookedOn: '2026-12-16',

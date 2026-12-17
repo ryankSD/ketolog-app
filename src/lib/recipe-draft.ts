@@ -1,11 +1,11 @@
-import type { Recipe, RecipeStep } from './recipe-types';
+import type { FoodMatch, Ingredient, Recipe, RecipeStep } from './recipe-types';
 
 export interface DraftIngredient {
   /** The current recipe's id for it, or empty when new */
   id: string;
   name: string;
   section: string;
-  amountText: string;
+  line: string;
   grams: number | null;
   /** How to look it up in the food database */
   searchTerm: string;
@@ -15,13 +15,30 @@ export interface DraftIngredient {
 export interface RecipeDraft {
   title: string;
   /** Null when AI gave no usable number */
-  portionsMade: number | null;
+  servings: number | null;
   ingredients: DraftIngredient[];
   steps: RecipeStep[];
+}
+
+/** A change AI suggests, for the owner to pick or ignore. */
+export interface RecipeOption {
+  label: string;
+  changes: Array<DraftIngredient & { remove: boolean }>;
+  /** The steps with this change, or empty when they stay as they are */
+  steps: RecipeStep[];
+}
+
+export interface ChatReply {
   reply: string;
+  /** Null when the recipe stays as it is */
+  recipe: RecipeDraft | null;
+  options: RecipeOption[];
 }
 
 type Raw = Record<string, unknown>;
+
+const DEFAULT_SERVINGS = 2;
+const MAX_OPTIONS = 4;
 
 const toText = (value: unknown): string =>
   typeof value === 'string' ? value.trim() : '';
@@ -34,37 +51,74 @@ const toObjects = (value: unknown): Raw[] =>
     ? value.filter((v): v is Raw => typeof v === 'object' && v !== null)
     : [];
 
-/** Reads AI's reply, keeping only the fields it is trusted with. */
-export function readDraft(raw: unknown): RecipeDraft | null {
-  const [data] = toObjects([raw]);
+function readIngredient(item: Raw): DraftIngredient {
+  const name = toText(item.name);
+  return {
+    id: toText(item.id),
+    name,
+    section: toText(item.section),
+    line: toText(item.line) || name,
+    grams: toPositive(item.grams),
+    searchTerm: toText(item.searchTerm) || name,
+  };
+}
+
+function readSteps(value: unknown): RecipeStep[] {
+  return toObjects(value).flatMap((step) => {
+    const text = toText(step.text);
+    return text ? [{ title: toText(step.title), text }] : [];
+  });
+}
+
+function readRecipeDraft(value: unknown): RecipeDraft | null {
+  const [data] = toObjects([value]);
   if (!data) return null;
   const title = toText(data.title);
-  const ingredients = toObjects(data.ingredients).flatMap((item) => {
-    const name = toText(item.name);
-    if (!name) return [];
-    return [
-      {
-        id: toText(item.id),
-        name,
-        section: toText(item.section),
-        amountText: toText(item.amountText),
-        grams: toPositive(item.grams),
-        searchTerm: toText(item.searchTerm) || name,
-      },
-    ];
-  });
+  const ingredients = toObjects(data.ingredients)
+    .map(readIngredient)
+    .filter((i) => i.name);
   if (!title || ingredients.length === 0) return null;
   return {
     title,
-    portionsMade: toPositive(data.portionsMade),
+    servings: toPositive(data.servings),
     ingredients,
-    steps: toObjects(data.steps).flatMap((step) => {
-      const text = toText(step.text);
-      return text ? [{ title: toText(step.title), text }] : [];
-    }),
-    reply: toText(data.reply),
+    steps: readSteps(data.steps),
   };
 }
+
+function readOption(item: Raw): RecipeOption[] {
+  const label = toText(item.label);
+  const changes = toObjects(item.changes)
+    .map((change) => ({
+      ...readIngredient(change),
+      remove: change.remove === true,
+    }))
+    .filter((change) => (change.remove ? change.id : change.name));
+  if (!label || changes.length === 0) return [];
+  return [{ label, changes, steps: readSteps(item.steps) }];
+}
+
+/**
+ * Reads AI's reply, keeping only the fields it is trusted with. The recipe is
+ * dropped unless AI says it was asked to change it. Null if it is unusable.
+ */
+export function readChatReply(raw: unknown): ChatReply | null {
+  const [data] = toObjects([raw]);
+  if (!data) return null;
+  const reply = toText(data.reply);
+  const isChange = data.changesRecipe === true;
+  const recipe = isChange ? readRecipeDraft(data.recipe) : null;
+  if (isChange ? !recipe : !reply) return null;
+  return {
+    reply,
+    recipe,
+    options: isChange
+      ? []
+      : toObjects(data.options).flatMap(readOption).slice(0, MAX_OPTIONS),
+  };
+}
+
+const isSameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
  * Turns a draft into the next version of the recipe. Ingredients that are
@@ -79,22 +133,55 @@ export function applyDraft(
   const before = new Map(current?.ingredients.map((i) => [i.id, i]));
   const used = new Set<string>();
   const ingredients = draft.ingredients.map(
-    ({ searchTerm: _searchTerm, ...item }) => {
+    ({ searchTerm: _searchTerm, ...item }): Ingredient => {
       const id = before.has(item.id) && !used.has(item.id) ? item.id : makeId();
       used.add(id);
       const previous = before.get(id);
-      const isSameFood =
-        previous?.name.toLowerCase() === item.name.toLowerCase();
-      return { ...item, id, food: isSameFood ? previous!.food : null };
+      const food =
+        previous && isSameName(previous.name, item.name) ? previous.food : null;
+      return { ...item, id, food };
     }
   );
   return {
     ...current,
     id: current?.id ?? makeId(),
     title: draft.title,
-    portionsMade: draft.portionsMade ?? current?.portionsMade ?? 1,
+    portionsMade: draft.servings ?? current?.portionsMade ?? DEFAULT_SERVINGS,
     ingredients,
     steps: draft.steps,
     cookedOn: current?.cookedOn ?? today,
+  };
+}
+
+/** The recipe as it would be with a suggested change. */
+export function applyOption(
+  current: Recipe,
+  option: RecipeOption,
+  findFood: (name: string) => FoodMatch | null,
+  makeId: () => string
+): Recipe {
+  let ingredients = current.ingredients;
+  for (const { remove, searchTerm: _searchTerm, ...change } of option.changes) {
+    const previous = ingredients.find((i) => i.id === change.id);
+    if (remove) {
+      ingredients = ingredients.filter((i) => i.id !== change.id);
+    } else if (previous) {
+      const food = isSameName(previous.name, change.name)
+        ? previous.food
+        : findFood(change.name);
+      ingredients = ingredients.map((i) =>
+        i.id === change.id ? { ...change, food } : i
+      );
+    } else {
+      ingredients = [
+        ...ingredients,
+        { ...change, id: makeId(), food: findFood(change.name) },
+      ];
+    }
+  }
+  return {
+    ...current,
+    ingredients,
+    steps: option.steps.length > 0 ? option.steps : current.steps,
   };
 }

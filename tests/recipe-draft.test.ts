@@ -1,73 +1,114 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyDraft, readDraft } from '../src/lib/recipe-draft.ts';
+import {
+  applyDraft,
+  applyOption,
+  readChatReply,
+} from '../src/lib/recipe-draft.ts';
 import type { FoodMatch, Recipe } from '../src/lib/recipe-types.ts';
 
-const raw = {
+const rawRecipe = {
   title: 'Beef stir fry',
-  portionsMade: 2,
-  reply: 'Added mushrooms.',
+  servings: 2,
   ingredients: [
-    { id: 'i1', name: 'Beef', section: 'Main', amountText: '9 oz', grams: 255, searchTerm: 'beef, flank, raw' },
-    { id: '', name: 'Mushrooms', section: 'Main', amountText: '4 oz', grams: 113, searchTerm: 'mushrooms, crimini, raw' },
+    { id: 'i1', name: 'flank steak', section: 'Main', line: '9 oz flank steak', grams: 255, searchTerm: 'beef, flank, raw' },
+    { id: '', name: 'mushrooms', section: 'Main', line: '6 mushrooms, sliced', grams: 113, searchTerm: 'mushrooms, crimini, raw' },
   ],
   steps: [{ title: 'Cook', text: 'Cook it.' }],
 };
-const beef: FoodMatch = {
-  source: 'usda',
-  sourceId: '1',
-  name: 'Beef, flank, raw',
-  per100g: { calories: 1, fatGrams: 1, proteinGrams: 1, totalCarbsGrams: 0, fiberGrams: 0, sugarAlcoholsGrams: 0 },
+const changed = {
+  reply: 'Added mushrooms.',
+  changesRecipe: true,
+  recipe: rawRecipe,
+  options: [],
 };
+const food = (name: string, carbs = 0): FoodMatch => ({
+  source: 'usda',
+  sourceId: name,
+  name,
+  per100g: { calories: 1, fatGrams: 1, proteinGrams: 1, totalCarbsGrams: carbs, fiberGrams: 0, sugarAlcoholsGrams: 0 },
+});
+const beef = food('Beef, flank, raw');
+const onion = food('Onions, raw', 8);
 const current: Recipe = {
   id: 'r1',
   title: 'Beef',
   portionsMade: 2,
   cookedOn: '2026-12-15',
-  steps: [],
+  steps: [{ title: 'Cook', text: 'Cook the beef and onion.' }],
   ingredients: [
-    { id: 'i1', name: 'Beef', section: 'Main', amountText: '9 oz', grams: 255, food: beef },
+    { id: 'i1', name: 'flank steak', section: 'Main', line: '9 oz flank steak', grams: 255, food: beef },
+    { id: 'i2', name: 'onion', section: 'Main', line: '1 medium onion, diced', grams: 113, food: onion },
   ],
 };
 const makeIds = () => {
   let n = 0;
   return () => `new-${++n}`;
 };
+const draftOf = (recipe: object) =>
+  readChatReply({ ...changed, recipe })!.recipe!;
+
+test('a question gets an answer and leaves the recipe alone', () => {
+  const answer = readChatReply({
+    reply: 'Use less onion.',
+    changesRecipe: false,
+    recipe: rawRecipe,
+    options: [],
+  });
+  assert.equal(answer?.reply, 'Use less onion.');
+  assert.equal(answer?.recipe, null);
+});
+
+test('a change comes with the whole recipe', () => {
+  const answer = readChatReply(changed);
+  assert.equal(answer?.recipe?.ingredients.length, 2);
+  assert.equal(answer?.recipe?.ingredients[1].line, '6 mushrooms, sliced');
+});
+
+test('a reply with nothing in it is not a reply', () => {
+  for (const raw of [null, {}, { reply: '', changesRecipe: false }]) {
+    assert.equal(readChatReply(raw), null);
+  }
+});
+
+test('claiming a change without a usable recipe changes nothing', () => {
+  const answer = readChatReply({ ...changed, recipe: { title: 'x', ingredients: [] } });
+  assert.equal(answer, null);
+});
 
 test('an ingredient with no usable weight has none, not zero', () => {
-  const withWeight = (grams: unknown) =>
-    readDraft({ ...raw, ingredients: [{ ...raw.ingredients[0], grams }] })
-      ?.ingredients[0].grams;
   for (const grams of [null, undefined, 0, -5, '255', NaN]) {
-    assert.equal(withWeight(grams), null);
+    const draft = draftOf({
+      ...rawRecipe,
+      ingredients: [{ ...rawRecipe.ingredients[0], grams }],
+    });
+    assert.equal(draft.ingredients[0].grams, null);
   }
-  assert.equal(withWeight(255), 255);
 });
 
 test('nutrition numbers from AI are thrown away', () => {
-  const draft = readDraft({
-    ...raw,
+  const answer = readChatReply({
+    ...changed,
     netCarbs: 3,
-    ingredients: [{ ...raw.ingredients[0], netCarbs: 1, food: beef }],
+    recipe: {
+      ...rawRecipe,
+      netCarbs: 3,
+      ingredients: [{ ...rawRecipe.ingredients[0], netCarbs: 1, food: beef }],
+    },
   });
-  const text = JSON.stringify(draft);
+  const text = JSON.stringify(answer);
   assert.ok(!text.includes('netCarbs') && !text.includes('per100g'));
 });
 
-test('a reply without a recipe is not a draft', () => {
-  assert.equal(readDraft(null), null);
-  assert.equal(readDraft({ ...raw, title: '' }), null);
-  assert.equal(readDraft({ ...raw, ingredients: [] }), null);
-});
-
-test('portions fall back to what they were, then to one', () => {
-  const draft = readDraft({ ...raw, portionsMade: 0 })!;
-  assert.equal(applyDraft(current, draft, 'd', makeIds()).portionsMade, 2);
-  assert.equal(applyDraft(null, draft, 'd', makeIds()).portionsMade, 1);
+test('servings fall back to what they were, then to two', () => {
+  const draft = draftOf({ ...rawRecipe, servings: 0 });
+  const three = { ...current, portionsMade: 3 };
+  assert.equal(applyDraft(three, draft, 'd', makeIds()).portionsMade, 3);
+  assert.equal(applyDraft(null, draft, 'd', makeIds()).portionsMade, 2);
 });
 
 test('unchanged ingredients keep their food match', () => {
-  const next = applyDraft(current, readDraft(raw)!, '2026-12-16', makeIds());
+  const next = applyDraft(current, draftOf(rawRecipe), '2026-12-16', makeIds());
   assert.equal(next.id, 'r1');
   assert.equal(next.cookedOn, '2026-12-15');
   assert.equal(next.ingredients[0].id, 'i1');
@@ -76,15 +117,76 @@ test('unchanged ingredients keep their food match', () => {
 });
 
 test('a swapped ingredient loses the old food match', () => {
-  const swapped = { ...raw, ingredients: [{ ...raw.ingredients[0], name: 'Chicken' }] };
-  const next = applyDraft(current, readDraft(swapped)!, '2026-12-16', makeIds());
+  const swapped = draftOf({
+    ...rawRecipe,
+    ingredients: [{ ...rawRecipe.ingredients[0], name: 'chicken' }],
+  });
+  const next = applyDraft(current, swapped, '2026-12-16', makeIds());
   assert.equal(next.ingredients[0].food, null);
 });
 
 test('every ingredient gets its own id', () => {
-  const twice = { ...raw, ingredients: [raw.ingredients[0], raw.ingredients[0], raw.ingredients[1]] };
-  const ids = applyDraft(null, readDraft(twice)!, '2026-12-16', makeIds())
-    .ingredients.map((i) => i.id);
+  const [first, second] = rawRecipe.ingredients;
+  const draft = draftOf({ ...rawRecipe, ingredients: [first, first, second] });
+  const ids = applyDraft(null, draft, '2026-12-16', makeIds()).ingredients.map(
+    (i) => i.id
+  );
   assert.equal(new Set(ids).size, 3);
   assert.ok(ids.every(Boolean));
+});
+
+const option = (changes: object[], steps: object[] = []) =>
+  readChatReply({
+    reply: 'Here is one way.',
+    changesRecipe: false,
+    options: [{ label: 'Try this', changes, steps }],
+  })!.options[0];
+const noFoods = () => null;
+
+test('an option can use less of an ingredient', () => {
+  const half = option([
+    { id: 'i2', name: 'onion', section: 'Main', line: '½ medium onion, diced', grams: 57, searchTerm: 'onion', remove: false },
+  ]);
+  const next = applyOption(current, half, noFoods, makeIds());
+  assert.equal(next.ingredients[1].grams, 57);
+  assert.equal(next.ingredients[1].line, '½ medium onion, diced');
+  assert.equal(next.ingredients[1].food, onion);
+  assert.deepEqual(next.steps, current.steps);
+  assert.equal(current.ingredients[1].grams, 113);
+});
+
+test('an option can leave an ingredient out and update the steps', () => {
+  const without = option(
+    [{ id: 'i2', name: 'onion', section: '', line: '', grams: null, searchTerm: '', remove: true }],
+    [{ title: 'Cook', text: 'Cook the beef.' }]
+  );
+  const next = applyOption(current, without, noFoods, makeIds());
+  assert.deepEqual(next.ingredients.map((i) => i.id), ['i1']);
+  assert.equal(next.steps[0].text, 'Cook the beef.');
+});
+
+test('an option can swap or add an ingredient', () => {
+  const swap = option([
+    { id: 'i2', name: 'scallions', section: 'Main', line: '2 scallions, sliced', grams: 30, searchTerm: 'onions, spring', remove: false },
+    { id: '', name: 'garlic', section: 'Main', line: '1 clove garlic', grams: 3, searchTerm: 'garlic, raw', remove: false },
+  ]);
+  const scallion = food('Onions, spring', 5);
+  const next = applyOption(
+    current,
+    swap,
+    (name) => (name === 'scallions' ? scallion : null),
+    makeIds()
+  );
+  assert.equal(next.ingredients[1].food, scallion);
+  assert.equal(next.ingredients[2].name, 'garlic');
+  assert.equal(next.ingredients[2].food, null);
+});
+
+test('an option that changes nothing is left out', () => {
+  const answer = readChatReply({
+    reply: 'Hmm.',
+    changesRecipe: false,
+    options: [{ label: 'Nothing', changes: [], steps: [] }],
+  });
+  assert.deepEqual(answer?.options, []);
 });

@@ -1,5 +1,5 @@
 import { isDemoMode } from './demo/demo-mode';
-import type { RecipeDraft } from './recipe-draft';
+import type { ChatReply } from './recipe-draft';
 import type { FoodMatch, Recipe, RecipeBook } from './recipe-types';
 import type {
   AppBackupPayload,
@@ -259,18 +259,18 @@ export function saveRecipeBook(book: RecipeBook) {
   return request('PUT', '/api/recipes/book', readBook, book);
 }
 
-export interface DraftRecipeRequest {
+export interface RecipeMessageRequest {
   message: string;
+  history: Array<{ from: 'you' | 'app'; text: string }>;
   current: Recipe | null;
-  /** What's left of today's targets */
-  remaining: DailyTargets;
 }
 
-export function draftRecipe(body: DraftRecipeRequest) {
+/** Asks about the recipe, or asks for a change to it. */
+export function sendRecipeMessage(body: RecipeMessageRequest) {
   return request(
     'POST',
-    '/api/recipes/draft',
-    (data) => data as unknown as RecipeDraft,
+    '/api/recipes/chat',
+    (data) => data as unknown as ChatReply,
     body
   );
 }
@@ -279,6 +279,15 @@ export function draftRecipe(body: DraftRecipeRequest) {
 export function searchFoods(query: string) {
   return request('GET', withQuery('/api/recipes/foods', { q: query }), (data) =>
     readArray<FoodMatch>(data.foods)
+  );
+}
+
+/** Searches the web for a packaged food's label. Null if there isn't one. */
+export function findLabel(name: string) {
+  return request(
+    'GET',
+    withQuery('/api/recipes/label', { q: name }),
+    (data) => (data.food as FoodMatch | null | undefined) ?? null
   );
 }
 
