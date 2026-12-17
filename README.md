@@ -42,6 +42,7 @@ cp .env.example .env.local
 |---|---|
 | `GEMINI_API_KEY` | API key from [Google AI Studio](https://aistudio.google.com/) |
 | `GEMINI_MODEL` | Gemini model ID (default: `gemini-3.8-flash`) |
+| `USDA_API_KEY` | Free key from [USDA FoodData Central](https://fdc.nal.usda.gov/api-key-signup), for recipe nutrition |
 | `GOOGLE_CLIENT_ID` | Google Cloud OAuth 2.0 Web Client ID |
 | `GOOGLE_CLIENT_SECRET` | Google Cloud OAuth 2.0 Web Client Secret |
 | `SESSION_SECRET` | Random 32+ character secret used to AES-256-GCM encrypt session cookies |
@@ -76,7 +77,7 @@ Open `http://localhost:3000`.
 
 ## Deploying as a Phone PWA
 
-Deploy to Vercel (or any Next.js host over HTTPS), add the 5 environment variables from `.env.example`, add your live `https://` origin and callback URL in Google Cloud Console, and tap **Install app** (Android Chrome) or **Share → Add to Home Screen** (iOS Safari).
+Deploy to Vercel (or any Next.js host over HTTPS), add the environment variables from `.env.example`, add your live `https://` origin and callback URL in Google Cloud Console, and tap **Install app** (Android Chrome) or **Share → Add to Home Screen** (iOS Safari).
 
 > **Note:** Google Cloud OAuth apps in **Testing** mode expire refresh tokens every 7 days. KetoLog detects `401` responses and shows a notice with a one-tap **Reconnect** button.
 

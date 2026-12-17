@@ -1,5 +1,6 @@
 import { isDemoMode } from './demo/demo-mode';
-import type { RecipeBook } from './recipe-types';
+import type { RecipeDraft } from './recipe-draft';
+import type { FoodMatch, Recipe, RecipeBook } from './recipe-types';
 import type {
   AppBackupPayload,
   AuthStatusResponse,
@@ -256,6 +257,29 @@ export function getRecipeBook() {
 /** Merges into the copy in Drive, and returns the merged book. */
 export function saveRecipeBook(book: RecipeBook) {
   return request('PUT', '/api/recipes/book', readBook, book);
+}
+
+export interface DraftRecipeRequest {
+  message: string;
+  current: Recipe | null;
+  /** What's left of today's targets */
+  remaining: DailyTargets;
+}
+
+export function draftRecipe(body: DraftRecipeRequest) {
+  return request(
+    'POST',
+    '/api/recipes/draft',
+    (data) => data as unknown as RecipeDraft,
+    body
+  );
+}
+
+/** Foods with nutrition data, best match first. */
+export function searchFoods(query: string) {
+  return request('GET', withQuery('/api/recipes/foods', { q: query }), (data) =>
+    readArray<FoodMatch>(data.foods)
+  );
 }
 
 /* -------------------------------- Insights -------------------------------- */
