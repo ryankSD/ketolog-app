@@ -61,14 +61,14 @@ Why this matters: Gemini's PDF gave the beef and broccoli 7.5g net carbs a porti
 
 ### USDA check, 2026-12-16
 
-Half the batch comes to **10.9g net carbs**, against the PDF's 7.5g. Other valid USDA entries for the same foods move it between about 10 and 11g.
+Half the batch comes to **11.1g net carbs**, against the PDF's 7.5g. Other valid USDA entries for the same foods move it between about 10 and 11g.
 
 | Ingredient | Weight | Net carbs in half the batch |
 |---|---|---|
 | Broccoli | 6 oz | 3.3g |
-| Cremini mushrooms | 4 oz | 2.1g |
+| Baby bella (cremini) mushrooms | 4 oz | 2.1g |
 | Yellow onion | 1.5 oz | 1.4g |
-| Tamari | 60 g | 1.4g |
+| Kikkoman soy sauce | 3⅓ tbsp | 1.7g |
 | Red bell pepper | 1.75 oz | 1.4g |
 | Garlic | 6 g | 0.8g |
 | Ginger | 6 g | 0.5g |
@@ -76,7 +76,9 @@ Half the batch comes to **10.9g net carbs**, against the PDF's 7.5g. Other valid
 
 - Nine of ten foods had a good match in the first results. "Cremini" had none, because USDA spells it "crimini". The search needs alternate spellings.
 - The mushroom figure (4.3g carbs, 0.6g fiber per 100 g) comes from sites that republish USDA data, because the shared test key ran out. Confirm it with the owner's own key.
-- Spoon and clove weights (tamari, garlic, ginger, oils) are estimates.
+- The owner used Kikkoman soy sauce, not tamari. It is counted at 1g carbs per tablespoon, the label value in third-party listings. Labels round to whole grams; USDA's generic soy sauce would give 1.2g instead of 1.7g. Confirm on the bottle.
+- "Baby bella", "cremini" and "crimini" are one food, so the search must treat them alike.
+- Spoon and clove weights (soy sauce, garlic, ginger, oils) are estimates.
 - Some USDA entries omit fiber. The app must treat that as unknown, not zero, unless total carbs are also zero.
 - `DEMO_KEY` allowed 10 requests, then blocked for most of a day. The owner's free key is needed before Task 5 can be tried with live lookups.
 
@@ -111,7 +113,7 @@ Weekly meal planning, shopping lists, pantry tracking, sharing, and reminders fo
 
 ## To check before building
 
-- Whether the app's current Drive permission can save into the owner's existing keto folder. If not, recipes go in `KetoLog/Recipes`, or the owner approves a wider permission.
+- Whether the app's current Drive permission can save into the owner's existing keto folder. If not, recipes go in `KetoLog/Recipes`, or the owner approves a wider permission. First run, 2026-12-16: not tested, because the Drive backup held no recipes folder. The app must also handle having no folder chosen.
 - Done: how well USDA matches suit real ingredients. See "USDA check".
 - Current Gemini prices, and the hosting plan's limits on scheduled jobs (step 2).
 
