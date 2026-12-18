@@ -55,6 +55,7 @@ const RECIPE: Schema = {
   properties: {
     title: { type: Type.STRING },
     servings: { type: Type.NUMBER },
+    totalMinutes: { type: Type.NUMBER, nullable: true },
     ingredients: {
       type: Type.ARRAY,
       items: {
@@ -126,7 +127,7 @@ FROM A FILE
 14. When the cook brings in their own recipe (fromFile, or an attached document or photo), write it down exactly as it is: its title, servings, ingredients with their amounts, and steps, in its order and wording. Don't change, improve or adapt it, even to follow foodPreferences, and set changesRecipe to true. If it breaks a food preference, say so in reply and offer the swap as an option.
 
 THE REST
-15. servings is 2 unless the cook says otherwise, or the file states it.
+15. servings is 2 unless the cook says otherwise, or the file states it. totalMinutes is the time from start to finish: the file's total time when it states one, otherwise your honest estimate from the steps, or null if you can't tell.
 16. steps are in cooking order, each with a short title and one to three sentences, including heat, time and how to tell it is done.
 17. reply is plain and short, like a friend who cooks. When you changed the recipe, say what changed in one sentence.`;
 
@@ -134,6 +135,7 @@ function describeRecipe(recipe: Recipe) {
   return {
     title: recipe.title,
     servings: recipe.portionsMade,
+    totalMinutes: recipe.totalMinutes ?? null,
     netCarbsGramsPerServing: getNetCarbs(getRecipeTotals(recipe).perPortion),
     ingredients: recipe.ingredients.map((ingredient) => {
       const nutrition = getIngredientNutrition(ingredient);

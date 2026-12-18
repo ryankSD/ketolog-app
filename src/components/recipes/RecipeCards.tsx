@@ -1,12 +1,13 @@
 'use client';
 
-import { ChevronDown, ChevronRight, ChevronUp, Pencil, Share2, Star, Trash2 } from 'lucide-react';
+import { CalendarClock, ChevronDown, ChevronUp, Pencil, Share2, Star, Trash2 } from 'lucide-react';
 import { formatNumber } from '@/lib/client-utils';
 import { describePlan, formatServings } from '@/lib/leftovers';
 import { getNetCarbs, getRecipeTotals } from '@/lib/recipe-math';
 import type { Batch, Plan, Recipe } from '@/lib/recipe-types';
 import { Button, IconButton } from '../ui/button';
 import { SwipeRow } from '../ui/swipe-row';
+import { RecipeIcon } from './RecipeIcon';
 
 const CARD = 'rounded-panel border border-edge bg-surface px-4 pt-3';
 const LINK = 'min-h-12 shrink-0 rounded-control px-2.5 text-meta font-semibold';
@@ -52,13 +53,42 @@ export function Macros({ recipe }: { recipe: Recipe }) {
 }
 
 export interface PlanActions {
+  /** Servings, day or meal, or off the schedule */
   onChange: (plan: Plan) => void;
-  onAte: (plan: Plan) => void;
-  onDidntEat: (plan: Plan) => void;
+  onLog: (plan: Plan) => void;
+  onRemove: (plan: Plan) => void;
+  onOpenRecipe: (plan: Plan) => void;
+}
+
+/**
+ * A planned meal's actions, as icons like a food card's, with Log it in words.
+ * A recipe not cooked yet also opens, to cook it.
+ */
+function PlanButtons({ plan, title, canLog, showRecipe, onChange, onLog, onRemove, onOpenRecipe }: { plan: Plan; title: string; canLog: boolean; showRecipe: boolean } & PlanActions) {
+  return (
+    <div className="-ml-3 flex items-center">
+      <IconButton aria-label={`Change servings or time for ${title}`} onClick={() => onChange(plan)}>
+        <CalendarClock className="text-ink-muted" />
+      </IconButton>
+      <IconButton aria-label={`Remove ${title} from your schedule`} onClick={() => onRemove(plan)}>
+        <Trash2 className="text-ink-muted" />
+      </IconButton>
+      {showRecipe && (
+        <IconButton aria-label={`Open the ${title} recipe`} onClick={() => onOpenRecipe(plan)}>
+          <RecipeIcon className="text-ink-muted" />
+        </IconButton>
+      )}
+      {canLog && (
+        <button type="button" onClick={() => onLog(plan)} className={`${LINK} -mr-2.5 ml-auto text-accent`}>
+          Log it
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** The days picked for a food, worded so past and future can't be confused. */
-export function PlanRows({ plans, now, onChange, onAte, onDidntEat }: { plans: Plan[]; now: Date } & PlanActions) {
+export function PlanRows({ plans, title, now, ...actions }: { plans: Plan[]; title: string; now: Date } & PlanActions) {
   if (plans.length === 0) return null;
   return (
     <ul className="mt-2 border-t border-line">
@@ -67,33 +97,62 @@ export function PlanRows({ plans, now, onChange, onAte, onDidntEat }: { plans: P
         .map((plan) => {
           const { text, when } = describePlan(plan, now);
           return (
-            <li key={plan.id} className="flex items-center border-b border-line py-0.5">
-              <span className="min-w-0 flex-1 text-meta leading-snug">
+            <li key={plan.id} className="border-b border-line pt-2">
+              <span className="block text-meta leading-snug">
                 {text}
-                <span className="block text-caption text-ink-muted">{formatServings(plan.servings)}</span>
+                <span className="text-ink-muted"> · {formatServings(plan.servings)}</span>
               </span>
-              {when === 'past' ? (
-                <button type="button" onClick={() => onDidntEat(plan)} className={`${LINK} text-ink-muted`}>
-                  Didn’t eat it
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onChange(plan)}
-                  className={`${LINK} text-ink-muted ${when === 'later' ? '-mr-2.5' : ''}`}
-                >
-                  Change
-                </button>
-              )}
-              {when !== 'later' && (
-                <button type="button" onClick={() => onAte(plan)} className={`${LINK} -mr-2.5 text-accent`}>
-                  Ate it
-                </button>
-              )}
+              <PlanButtons plan={plan} title={title} canLog={when !== 'later'} showRecipe={false} {...actions} />
             </li>
           );
         })}
     </ul>
+  );
+}
+
+export interface PlannedMeal {
+  plan: Plan;
+  recipe: Recipe;
+  /** "Leftovers scheduled for lunch yesterday" */
+  when: string;
+  net: number;
+}
+
+/**
+ * Today's and missed planned meals, above the food log. Dashed, because they
+ * don't count until they're logged.
+ */
+export function PlannedMeals({ meals, open, onToggle, ...actions }: { meals: PlannedMeal[]; open: boolean; onToggle: () => void } & PlanActions) {
+  if (meals.length === 0) return null;
+  const Arrow = open ? ChevronUp : ChevronDown;
+  return (
+    <section aria-label="Planned meals" className="grid gap-2.5">
+      <h2>
+        <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-12 w-full items-center gap-2 rounded-control px-1 text-left text-meta font-bold">
+          <RecipeIcon className="h-5 w-5 text-accent" />
+          <span className="flex-1">
+            Planned meals <span className="font-medium text-ink-muted">({meals.length})</span>
+          </span>
+          <Arrow className="h-5 w-5 text-ink-muted" />
+        </button>
+      </h2>
+      {open && (
+        <ul className="grid gap-2.5">
+          {meals.map(({ plan, recipe, when, net }) => (
+            <li key={plan.id} className="rounded-panel border-2 border-dashed border-line pl-4 pr-4 pt-2.5">
+              <p className="truncate font-semibold leading-tight">{recipe.title}</p>
+              <p className="mt-0.5 text-note leading-snug text-ink-muted">
+                <span className="block truncate">{when}</span>
+                <span className="block truncate">
+                  {formatServings(plan.servings)} · {formatNumber(net)}g net carbs
+                </span>
+              </p>
+              <PlanButtons plan={plan} title={recipe.title} canLog showRecipe={!plan.batchId} {...actions} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -105,12 +164,12 @@ interface LeftoverCardProps extends PlanActions {
   today: string;
   stillHave: boolean;
   onOpen: () => void;
-  onLog: () => void;
+  onLogBatch: () => void;
   onToss: () => void;
   onKeep: () => void;
 }
 
-export function LeftoverCard({ recipe, batch, plans, now, today, stillHave, onOpen, onLog, onToss, onKeep, ...actions }: LeftoverCardProps) {
+export function LeftoverCard({ recipe, batch, plans, now, today, stillHave, onOpen, onLogBatch, onToss, onKeep, ...actions }: LeftoverCardProps) {
   return (
     <li className={`${CARD} pb-3`}>
       <button type="button" onClick={onOpen} className="block w-full rounded-control text-left">
@@ -123,7 +182,7 @@ export function LeftoverCard({ recipe, batch, plans, now, today, stillHave, onOp
         </span>
         <Macros recipe={recipe} />
       </button>
-      <PlanRows plans={plans} now={now} {...actions} />
+      <PlanRows plans={plans} title={recipe.title} now={now} {...actions} />
       {stillHave && (
         <div className="mt-2 flex items-center border-y border-line py-0.5">
           <span className="min-w-0 flex-1 text-meta font-semibold">Still have this?</span>
@@ -132,7 +191,7 @@ export function LeftoverCard({ recipe, batch, plans, now, today, stillHave, onOp
         </div>
       )}
       <div className="mt-2.5 flex gap-2">
-        <Button size="sm" className="flex-[2]" onClick={onLog}>Log or schedule</Button>
+        <Button size="sm" className="flex-[2]" onClick={onLogBatch}>Log or schedule</Button>
         <Button size="sm" variant="on-surface" className="flex-1" onClick={onToss}>Toss</Button>
       </div>
     </li>
@@ -146,7 +205,7 @@ export function ToMakeCard({ recipe, plans, now, onOpen, ...actions }: { recipe:
       <button type="button" onClick={onOpen} className="-my-2 flex min-h-12 w-full items-center rounded-control text-left font-semibold leading-tight">
         {recipe.title}
       </button>
-      <PlanRows plans={plans} now={now} {...actions} />
+      <PlanRows plans={plans} title={recipe.title} now={now} {...actions} />
     </li>
   );
 }
@@ -223,15 +282,3 @@ export function SectionToggle({ title, count, open, onToggle }: { title: string;
 }
 
 /** The Log screen's one line about scheduled food. Opens Leftovers. */
-export function ScheduledLine({ text, onOpen }: { text: string; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="flex min-h-12 w-full items-center justify-between gap-3 rounded-control px-2 text-left text-meta font-semibold"
-    >
-      <span className="min-w-0 truncate">{text}</span>
-      <ChevronRight className="h-5 w-5 shrink-0 text-ink-muted" />
-    </button>
-  );
-}

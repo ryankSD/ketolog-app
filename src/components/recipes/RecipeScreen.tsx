@@ -1,17 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowLeft, Check, Printer, Share2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, Printer, Share2 } from 'lucide-react';
 import { useDockHeight } from '@/hooks/use-dock-height';
 import type { RecipeChat as RecipeChatState } from '@/hooks/use-recipe-chat';
 import type { DocState, SaveHow } from '@/hooks/use-recipes';
-import type { Plan, Recipe } from '@/lib/recipe-types';
+import { formatMinutes } from '@/lib/leftovers';
+import type { Recipe } from '@/lib/recipe-types';
 import { TopBar } from '../TopBar';
 import { Button, IconButton } from '../ui/button';
 import { ConfirmSheet } from '../ui/confirm-sheet';
 import { IngredientList } from './IngredientList';
 import { IngredientSheet } from './IngredientSheet';
-import { PlanRows, type PlanActions } from './RecipeCards';
 import { RecipeChat } from './RecipeChat';
 import { RecipePrint } from './RecipePrint';
 import { RecipeTotals } from './RecipeTotals';
@@ -24,8 +24,6 @@ interface RecipeScreenProps {
   unsaved: boolean;
   /** "Variation of Keto pizza dough", both ways */
   linked: Array<{ label: string; recipe: Recipe }>;
-  plans: Plan[];
-  planActions: PlanActions;
   docState: DocState | null;
   folderName: string;
   onBack: () => void;
@@ -77,8 +75,6 @@ export function RecipeScreen({
   base,
   unsaved,
   linked,
-  plans,
-  planActions,
   docState,
   folderName,
   onBack,
@@ -113,68 +109,71 @@ export function RecipeScreen({
           }
           actions={
             recipe &&
-            (unsaved ? (
+            base &&
+            !unsaved && (
               <>
-                {isNew && (
-                  <IconButton aria-label="Discard this recipe" onClick={() => setSheet({ kind: 'discard' })}>
-                    <Trash2 />
-                  </IconButton>
-                )}
-                <Button size="sm" className="ml-1 mr-1.5" onClick={() => setSheet({ kind: 'save', thenLog: false })}>
-                  {isNew ? 'Save' : 'Save changes'}
-                </Button>
+                <IconButton aria-label="Print" onClick={() => onPrint(base)}>
+                  <Printer />
+                </IconButton>
+                <IconButton aria-label="Share" onClick={() => onShare(base)}>
+                  <Share2 />
+                </IconButton>
               </>
-            ) : (
-              base && (
-                <>
-                  <IconButton aria-label="Print" onClick={() => onPrint(base)}>
-                    <Printer />
-                  </IconButton>
-                  <IconButton aria-label="Share" onClick={() => onShare(base)}>
-                    <Share2 />
-                  </IconButton>
-                </>
-              )
-            ))
+            )
           }
         />
 
-        <main className="mx-auto max-w-3xl px-5 pb-[calc(var(--dock-h)+32px)] pt-4">
+        <main className="mx-auto max-w-3xl px-5 pb-[calc(var(--dock-h)+32px)]">
           {recipe && totals ? (
             <>
-              <h2 className="text-balance break-words text-figure font-bold leading-tight">{recipe.title}</h2>
-              <p className="mt-1 text-ink-muted">Serving size: {recipe.portionsMade}</p>
-              <div role="status" className="mt-1 flex min-h-6 items-center justify-between gap-3 text-meta">
-                {!unsaved && base ? (
-                  <SavedState base={base} docState={docState} onRetry={() => onRetryDoc(base.id)} />
-                ) : (
-                  <span className="font-semibold">{isNew ? 'Not saved yet' : 'Changes not saved yet'}</span>
-                )}
-                {unsaved && !isNew && (
-                  <button type="button" onClick={chat.revert} className="-my-3 -mr-2 min-h-12 shrink-0 rounded-control px-2 font-semibold text-accent">
-                    Undo changes
-                  </button>
-                )}
-              </div>
+              <RecipeTotals totals={totals} isLookingUp={lookingUp.size > 0} />
+              <h2 className="mt-2 text-balance break-words text-figure font-bold leading-tight">{recipe.title}</h2>
+              <p className="mt-1 text-meta text-ink-muted">
+                Serves {recipe.portionsMade}
+                {recipe.totalMinutes ? ` · ${formatMinutes(recipe.totalMinutes)}` : ''}
+              </p>
               {linked.map(({ label, recipe: other }) => (
                 <button
                   key={other.id}
                   type="button"
                   onClick={() => onOpenLinked(other)}
-                  className="-mx-2 mt-1 block min-h-12 rounded-control px-2 text-left"
+                  className="-mx-2 block min-h-12 rounded-control px-2 text-left"
                 >
                   {label} <span className="font-semibold text-accent underline underline-offset-3">{other.title}</span>
                 </button>
               ))}
-              <RecipeTotals totals={totals} isLookingUp={lookingUp.size > 0} />
-              <Button
-                variant={unsaved ? 'secondary' : 'primary'}
-                className="mt-3 w-full"
-                onClick={() => (base && !unsaved ? onLog(base) : setSheet({ kind: 'save', thenLog: true }))}
-              >
-                Log or schedule
-              </Button>
-              {base && <PlanRows plans={plans} now={new Date()} {...planActions} />}
+              <div role="status" className="mt-3 flex min-h-15 items-center gap-3 border-y border-line py-2 text-meta">
+                {!unsaved && base ? (
+                  <>
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+                      <SavedState base={base} docState={docState} onRetry={() => onRetryDoc(base.id)} />
+                    </span>
+                    <Button size="sm" className="shrink-0" onClick={() => onLog(base)}>
+                      Log or schedule
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <span className="min-w-0 flex-1 leading-snug">
+                      <b className="block font-semibold">{isNew ? 'Not saved yet' : 'Changes not saved'}</b>
+                      <span className="block text-note text-ink-muted">
+                        {isNew ? 'Kept on this phone' : 'Discard undoes them'}
+                      </span>
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="shrink-0"
+                      onClick={() => (isNew ? setSheet({ kind: 'discard' }) : chat.revert())}
+                    >
+                      Discard
+                    </Button>
+                    <Button size="sm" className="shrink-0" onClick={() => setSheet({ kind: 'save', thenLog: false })}>
+                      Save
+                    </Button>
+                  </>
+                )}
+              </div>
               <div className="h-4" />
               <IngredientList
                 ingredients={recipe.ingredients}
@@ -199,7 +198,7 @@ export function RecipeScreen({
               )}
             </>
           ) : (
-            <div className="pt-6">
+            <div className="pt-10">
               <h2 className="text-balance text-figure font-bold leading-tight">
                 {current?.original ? `Reading ${current.original.name}…` : 'What do you have?'}
               </h2>

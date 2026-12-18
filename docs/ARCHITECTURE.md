@@ -31,7 +31,7 @@ KetoLog is a lightweight, mobile-first Progressive Web App (PWA) for personal ke
    - Include `manifest.json` and app icons so the app can be pinned to Android/iOS home screens.
 
 ## Recipes
-- **Screens:** the Recipes page (Not saved yet, Leftovers, Scheduled to make, My recipes) and the open recipe, both opened over the log so Android Back returns (`useView`). The Log screen shows one line when scheduled food needs an answer.
+- **Screens:** the Recipes page (Not saved yet, Leftovers, Scheduled to make, My recipes) and the open recipe, both opened over the log so Android Back returns (`useView`). Today's and missed planned meals show on the Log screen as dashed cards (a fold remembered in storage) with Log it, change and remove; removing scheduled leftovers asks whether the serving was tossed or stays in the leftovers.
 - **Logic lives in hooks:** `useRecipeChat` (drafts and the conversation), `useRecipes` (logging, scheduling, leftovers, saving, Undo), `useRecipePages` (what the two screens show and where their buttons lead), `useChatBox` (whether a message logs food or starts a recipe, asking when unclear).
 - **Nutrition:** `/api/recipes/foods` (USDA) and `/api/recipes/label` (a label found or photographed). Gemini writes recipes in `/api/recipes/chat` but never supplies numbers. Totals are worked out in `recipe-math.ts`; a missing ingredient makes the total incomplete, never zero.
 - **Logging rule:** nothing reaches Google Health until the food was eaten. A serving for a meal still to come is a plan, not a log entry.

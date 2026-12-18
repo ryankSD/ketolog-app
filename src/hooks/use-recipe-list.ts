@@ -18,6 +18,7 @@ export function useRecipeList(
   const [sort, setSort] = useState<RecipeSort>('recent');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [leftoversOpen, setLeftoversOpen] = useState(true);
+  const [toMakeOpen, setToMakeOpen] = useState(true);
 
   const text = query.trim().toLowerCase();
 
@@ -72,6 +73,8 @@ export function useRecipeList(
     toggleFavorites: () => setOnlyFavorites((on) => !on),
     leftoversOpen,
     setLeftoversOpen,
+    toMakeOpen,
+    setToMakeOpen,
     shown,
     driveFiles,
     driveLoading: files.loading && text.length >= 2,

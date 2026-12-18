@@ -21,7 +21,7 @@ import { EntryList } from './EntryList';
 import { LogControls } from './LogControls';
 import { QuickFavorites } from './QuickFavorites';
 import { RecipeIcon } from './recipes/RecipeIcon';
-import { ScheduledLine } from './recipes/RecipeCards';
+import { PlannedMeals, type PlanActions, type PlannedMeal } from './recipes/RecipeCards';
 import { TopBar } from './TopBar';
 import { IconButton } from './ui/button';
 import { ConfirmSheet } from './ui/confirm-sheet';
@@ -31,9 +31,11 @@ interface LogScreenProps {
   app: KetoLog;
   /** Logs food, or starts a recipe when that's what was asked for */
   onSubmit: () => void;
-  /** About scheduled food today, or a past one to answer */
-  scheduledLine: string | null;
-  onOpenScheduled: () => void;
+  /** Today's and missed planned meals */
+  planned: PlannedMeal[];
+  plannedOpen: boolean;
+  onTogglePlanned: () => void;
+  planActions: PlanActions;
   onOpenRecipes: () => void;
   onOpenInsights: () => void;
   onOpenSettings: () => void;
@@ -51,8 +53,10 @@ function getPrompt(day: DayOption | undefined, hasAttachments: boolean): string 
 export function LogScreen({
   app,
   onSubmit,
-  scheduledLine,
-  onOpenScheduled,
+  planned,
+  plannedOpen,
+  onTogglePlanned,
+  planActions,
   onOpenRecipes,
   onOpenInsights,
   onOpenSettings,
@@ -189,8 +193,8 @@ export function LogScreen({
         ref={scroll.listRef}
         className="grid auto-rows-max grid-cols-[minmax(0,1fr)] content-start gap-2.5 px-3 pb-[calc(var(--dock-h)+32px)] pt-1.5 wide:col-start-2 wide:row-start-2 wide:overflow-y-auto wide:px-6 wide:pb-5"
       >
-        {selectedDay?.isToday && scheduledLine && (
-          <ScheduledLine text={scheduledLine} onOpen={onOpenScheduled} />
+        {selectedDay?.isToday && (
+          <PlannedMeals meals={planned} open={plannedOpen} onToggle={onTogglePlanned} {...planActions} />
         )}
         {renderLog()}
       </main>

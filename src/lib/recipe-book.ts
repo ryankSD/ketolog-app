@@ -113,6 +113,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     id: raw.id,
     title: raw.title,
     portionsMade: raw.portionsMade,
+    ...(isAmount(raw.totalMinutes) && raw.totalMinutes > 0 ? { totalMinutes: raw.totalMinutes } : {}),
     ingredients: readList(raw.ingredients, readIngredient),
     steps: readList(raw.steps, readStep),
     cookedOn: raw.cookedOn,

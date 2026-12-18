@@ -50,6 +50,8 @@ export interface Recipe {
   id: string;
   title: string;
   portionsMade: number;
+  /** Start to finish, from the recipe or AI's estimate */
+  totalMinutes?: number;
   ingredients: Ingredient[];
   steps: RecipeStep[];
   /** Local YYYY-MM-DD it was last made, or saved if never made */

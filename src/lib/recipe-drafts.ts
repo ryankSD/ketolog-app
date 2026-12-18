@@ -27,7 +27,7 @@ export interface Draft {
 
 /** What saving would change; ids, dates and counts aren't the recipe. */
 const content = (r: Recipe) =>
-  JSON.stringify([r.title, r.portionsMade, r.ingredients, r.steps]);
+  JSON.stringify([r.title, r.portionsMade, r.totalMinutes, r.ingredients, r.steps]);
 
 /** Whether leaving now would lose something. */
 export function isUnsaved(draft: Draft, recipes: Recipe[]): boolean {

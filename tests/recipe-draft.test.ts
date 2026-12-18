@@ -199,3 +199,13 @@ test('a preference to remember is kept, and is empty when none was said', () => 
     'No cilantro'
   );
 });
+
+test('total time comes from the answer, or stays as it was', () => {
+  const timed = draftOf({ ...rawRecipe, totalMinutes: 40 });
+  assert.equal(timed.totalMinutes, 40);
+  assert.equal(applyDraft(null, timed, 'd', makeIds()).totalMinutes, 40);
+  const untimed = draftOf({ ...rawRecipe, totalMinutes: null });
+  assert.equal(untimed.totalMinutes, null);
+  assert.equal(applyDraft({ ...current, totalMinutes: 25 }, untimed, 'd', makeIds()).totalMinutes, 25);
+  assert.equal(applyDraft(null, untimed, 'd', makeIds()).totalMinutes, undefined);
+});

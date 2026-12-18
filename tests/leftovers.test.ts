@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import {
   describePlan,
   formatServings,
-  getLogLine,
+  describeDue,
+  formatMinutes,
+  getDuePlans,
   hasMealStarted,
   needsStillHave,
   takeServings,
@@ -122,26 +124,26 @@ test('a scheduled serving says whether it is past, today or later', () => {
   assert.equal(describePlan(plan('2026-12-16', 'SNACK'), now).text, 'Was for a snack yesterday');
 });
 
-test('the Log screen line asks about past food and names today’s', () => {
-  const recipes = [recipe, chicken];
-  assert.equal(getLogLine([], recipes, now), null);
-  assert.equal(getLogLine([plan('2026-12-18', 'DINNER')], recipes, now), null);
-  assert.equal(
-    getLogLine([plan('2026-12-16', 'LUNCH')], recipes, now),
-    'Did you eat the turkey chili yesterday?'
+test('the Log screen lists planned meals up to today, earliest first', () => {
+  const plans = [
+    plan('2026-12-17', 'DINNER', 'chicken'),
+    plan('2026-12-18', 'DINNER'),
+    plan('2026-12-17', 'LUNCH'),
+    plan('2026-12-15', 'SNACK'),
+    { ...plan('2026-12-16', 'LUNCH'), deleted: true },
+  ];
+  assert.deepEqual(
+    getDuePlans(plans, now).map((p) => `${p.day} ${p.meal}`),
+    ['2026-12-15 SNACK', '2026-12-17 LUNCH', '2026-12-17 DINNER']
   );
-  assert.equal(
-    getLogLine([plan('2026-12-15', 'LUNCH')], recipes, now),
-    'Did you eat the turkey chili on Tue, Dec 15?'
-  );
-  assert.equal(
-    getLogLine([plan('2026-12-17', 'DINNER', 'chicken')], recipes, now),
-    'Dinner today: Creamy chicken and cabbage'
-  );
-  assert.equal(
-    getLogLine([plan('2026-12-16', 'LUNCH'), plan('2026-12-17', 'DINNER', 'chicken')], recipes, now),
-    '2 scheduled meals to check'
-  );
+});
+
+test('a planned meal says whether it is leftovers or a recipe to make', () => {
+  const left = (day: string, meal: Plan['meal']) => ({ ...plan(day, meal), batchId: 'b1' });
+  assert.equal(describeDue(left('2026-12-16', 'LUNCH'), now), 'Leftovers scheduled for lunch yesterday');
+  assert.equal(describeDue(left('2026-12-17', 'SNACK'), now), 'Leftovers scheduled for a snack today');
+  assert.equal(describeDue(plan('2026-12-17', 'DINNER'), now), 'Recipe to make for dinner today');
+  assert.equal(describeDue(plan('2026-12-15', 'LUNCH'), now), 'Recipe to make for lunch on Tue, Dec 15');
 });
 
 test('a batch asks "Still have this?" once, 7 days after it was made', () => {
@@ -174,4 +176,11 @@ test('food for a past day is logged at that meal’s usual time', () => {
   const item = toFoodItem(recipe, 1, '2026-12-16', 'DINNER', now);
   const at = new Date(item.timestamp);
   assert.deepEqual([at.getDate(), at.getHours(), at.getMinutes()], [16, 18, 30]);
+});
+
+test('total time reads short', () => {
+  assert.equal(formatMinutes(40), '40 min');
+  assert.equal(formatMinutes(60), '1 hr');
+  assert.equal(formatMinutes(95), '1 hr 35 min');
+  assert.equal(formatMinutes(150), '2 hr 30 min');
 });

@@ -63,8 +63,10 @@ export function KetoLogApp() {
         <LogScreen
           app={app}
           onSubmit={chatBox.submit}
-          scheduledLine={pages.logLine}
-          onOpenScheduled={pages.openLeftovers}
+          planned={pages.planned}
+          plannedOpen={pages.plannedOpen}
+          onTogglePlanned={() => pages.setPlannedOpen(!pages.plannedOpen)}
+          planActions={pages.planActions}
           onOpenRecipes={() => openScreen('recipes')}
           onOpenInsights={() => openScreen('insights')}
           onCreateRecipe={createRecipe}
@@ -120,14 +122,12 @@ export function KetoLogApp() {
           base={pages.base}
           unsaved={pages.isOpenUnsaved}
           linked={pages.linked}
-          plans={pages.plans}
-          planActions={pages.planActions}
           docState={pages.docState}
           folderName={preferences.recipesFolder?.name ?? 'your Google Drive'}
           onBack={closeScreen}
           onOpenLinked={pages.openLinked}
           onSave={pages.save}
-          onLog={(recipe) => recipes.startLog({ recipeId: recipe.id })}
+          onLog={pages.logRecipe}
           onPrint={recipes.print}
           onShare={(recipe) => void recipes.share(recipe)}
           onRetryDoc={recipes.retryDoc}

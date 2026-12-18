@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
 import { formatNumber } from '@/lib/client-utils';
 import {
   getNetCarbs,
@@ -30,8 +29,8 @@ function Figures({ nutrition }: { nutrition: Nutrition }) {
 }
 
 /**
- * One box: a serving's numbers, which stay in view while the recipe scrolls,
- * with the whole recipe's folded away below.
+ * One box pinned under the top bar while the recipe scrolls: a serving's
+ * numbers, or the whole recipe's, switched with a plain link.
  */
 export function RecipeTotals({
   totals,
@@ -40,45 +39,32 @@ export function RecipeTotals({
   totals: Totals;
   isLookingUp: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const Arrow = open ? ChevronUp : ChevronDown;
+  const [whole, setWhole] = useState(false);
   return (
-    <>
-      <div className="sticky top-(--bar-h) z-4 -mx-2 bg-canvas px-2 pt-3">
-        <section
-          aria-label="Nutrition per serving"
-          className="rounded-t-panel border border-b-0 border-edge bg-surface px-4 pb-3 pt-3"
-        >
-          <h3 className="mb-1.5 text-meta font-semibold">Per serving</h3>
-          <Figures nutrition={totals.perPortion} />
-          {totals.missing.length > 0 && (
-            <p role="status" className="mt-1.5 text-meta text-ink-muted">
-              {isLookingUp
-                ? 'Looking up nutrition…'
-                : `Not counted yet: ${totals.missing.join(', ')}`}
-            </p>
-          )}
-        </section>
-      </div>
+    <div className="sticky top-(--bar-h) z-4 -mx-5 bg-canvas px-5 pb-2 pt-3">
       <section
-        aria-label="Nutrition for the whole recipe"
-        className="rounded-b-panel border border-t-0 border-edge bg-surface px-4"
+        aria-label={whole ? 'Nutrition for the whole recipe' : 'Nutrition per serving'}
+        className="rounded-panel border border-edge bg-surface px-4 pb-3"
       >
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex min-h-12 w-full items-center justify-between border-t border-line text-left text-meta font-semibold"
-        >
-          Whole recipe
-          <Arrow className="text-ink-muted" />
-        </button>
-        {open && (
-          <div className="pb-3.5">
-            <Figures nutrition={totals.batch} />
-          </div>
+        <div className="flex items-center justify-between">
+          <h3 className="text-meta font-semibold">{whole ? 'Whole recipe' : 'Per serving'}</h3>
+          <button
+            type="button"
+            onClick={() => setWhole(!whole)}
+            className="-mr-2 min-h-11 rounded-control px-2 text-meta font-semibold text-accent"
+          >
+            {whole ? 'Per serving' : 'Whole recipe'}
+          </button>
+        </div>
+        <Figures nutrition={whole ? totals.batch : totals.perPortion} />
+        {totals.missing.length > 0 && (
+          <p role="status" className="mt-1.5 text-meta text-ink-muted">
+            {isLookingUp
+              ? 'Looking up nutrition…'
+              : `Not counted yet: ${totals.missing.join(', ')}`}
+          </p>
         )}
       </section>
-    </>
+    </div>
   );
 }

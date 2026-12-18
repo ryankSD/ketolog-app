@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { formatServings, getLogLine, getServingsLeft } from '@/lib/leftovers';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { describeDue, formatServings, getDuePlans, getServingsLeft } from '@/lib/leftovers';
+import { getNetCarbs, getRecipeTotals } from '@/lib/recipe-math';
+import { readStorage, writeStorage } from '@/lib/storage';
 import { isUnsaved } from '@/lib/recipe-drafts';
 import type { Plan, Recipe } from '@/lib/recipe-types';
 import type { DriveFileItem } from '@/lib/types';
@@ -7,6 +9,8 @@ import type { KetoLog } from './use-ketolog';
 import { useRecipeList } from './use-recipe-list';
 import type { SaveHow } from './use-recipes';
 import type { View } from './use-view';
+
+const PLANNED_OPEN_KEY = 'ketolog_planned_open_v1';
 
 interface Navigation {
   view: View;
@@ -40,6 +44,7 @@ export function useRecipePages(app: KetoLog, { view, openScreen }: Navigation) {
     if (!left || !chat.current) return;
     const keep = chat.sending || isUnsaved(chat.current, book.recipes);
     chat.close();
+    fromPlan.current = null;
     if (keep) showToast('Kept on this phone. Not saved yet.');
   }, [book.recipes, chat, showToast, view]);
 
@@ -55,9 +60,21 @@ export function useRecipePages(app: KetoLog, { view, openScreen }: Navigation) {
     [book.recipes, chat.drafts, chat.openId]
   );
 
-  const openRecipe = (recipe: Recipe) => {
+  /** A planned recipe opened to cook: logging it from there answers the plan */
+  const fromPlan = useRef<string | null>(null);
+
+  const openRecipe = (recipe: Recipe, planId?: string) => {
     chat.openSaved(recipe);
+    fromPlan.current = planId ?? null;
     if (view !== 'recipe') openScreen('recipe');
+  };
+
+  /** Log or schedule on the open recipe */
+  const logRecipe = (recipe: Recipe) => {
+    const plan = book.plans.find((p) => p.id === fromPlan.current && p.recipeId === recipe.id);
+    recipes.startLog(
+      plan ? { recipeId: recipe.id, batchId: null, planId: plan.id } : { recipeId: recipe.id }
+    );
   };
 
   /** From one recipe to the one it's a variation of, or back */
@@ -103,7 +120,6 @@ export function useRecipePages(app: KetoLog, { view, openScreen }: Navigation) {
           .map((recipe) => ({ label: 'Variation:', recipe })),
       ]
     : [];
-  const plans = base ? book.plans.filter((p) => p.recipeId === base.id) : [];
 
   const save = (how: SaveHow, thenLog: boolean) => {
     const draft = chat.current;
@@ -118,8 +134,12 @@ export function useRecipePages(app: KetoLog, { view, openScreen }: Navigation) {
   const planActions = {
     onChange: (plan: Plan) =>
       recipes.startLog({ recipeId: plan.recipeId, batchId: plan.batchId, planId: plan.id }),
-    onAte: (plan: Plan) => recipes.ateIt(plan.id),
-    onDidntEat: (plan: Plan) => recipes.unschedule(plan.id),
+    onLog: (plan: Plan) => recipes.ateIt(plan.id),
+    onRemove: (plan: Plan) => recipes.removePlan(plan.id),
+    onOpenRecipe: (plan: Plan) => {
+      const recipe = find(plan.recipeId);
+      if (recipe) openRecipe(recipe, plan.id);
+    },
   };
 
   const rememberPreference = (preference: string) => {
@@ -131,12 +151,20 @@ export function useRecipePages(app: KetoLog, { view, openScreen }: Navigation) {
     );
   };
 
-  /** The one line on the Log screen about today's or missed scheduled food */
-  const logLine = getLogLine(book.plans, book.recipes, new Date());
-  const openLeftovers = () => {
-    list.setLeftoversOpen(true);
-    list.setQuery('');
-    openScreen('recipes');
+  /** Today's and missed planned meals, shown above the food log */
+  const now = new Date();
+  const planned = getDuePlans(book.plans, now).flatMap((plan) => {
+    const recipe = find(plan.recipeId);
+    if (!recipe) return [];
+    const net = getNetCarbs(getRecipeTotals(recipe).perPortion) * plan.servings;
+    return [{ plan, recipe, when: describeDue(plan, now), net }];
+  });
+  const [plannedOpen, setPlannedOpenState] = useState(
+    () => readStorage(PLANNED_OPEN_KEY) !== 'false'
+  );
+  const setPlannedOpen = (open: boolean) => {
+    setPlannedOpenState(open);
+    writeStorage(PLANNED_OPEN_KEY, String(open));
   };
 
   /** What the Log or schedule form is open for, ready to show */
@@ -168,12 +196,13 @@ export function useRecipePages(app: KetoLog, { view, openScreen }: Navigation) {
     base,
     isOpenUnsaved,
     linked,
-    plans,
     save,
+    logRecipe,
     planActions,
     rememberPreference,
-    logLine,
-    openLeftovers,
+    planned,
+    plannedOpen,
+    setPlannedOpen,
     logging,
     syncing: recipeBook.syncState === 'saving',
     docState: base ? (recipes.docStates[base.id] ?? null) : null,

@@ -16,6 +16,8 @@ export interface RecipeDraft {
   title: string;
   /** Null when AI gave no usable number */
   servings: number | null;
+  /** Null when not given */
+  totalMinutes: number | null;
   ingredients: DraftIngredient[];
   steps: RecipeStep[];
 }
@@ -83,6 +85,7 @@ function readRecipeDraft(value: unknown): RecipeDraft | null {
   return {
     title,
     servings: toPositive(data.servings),
+    totalMinutes: toPositive(data.totalMinutes),
     ingredients,
     steps: readSteps(data.steps),
   };
@@ -145,11 +148,13 @@ export function applyDraft(
       return { ...item, id, food };
     }
   );
+  const totalMinutes = draft.totalMinutes ?? current?.totalMinutes;
   return {
     ...current,
     id: current?.id ?? makeId(),
     title: draft.title,
     portionsMade: draft.servings ?? current?.portionsMade ?? DEFAULT_SERVINGS,
+    ...(totalMinutes ? { totalMinutes: Math.round(totalMinutes) } : {}),
     ingredients,
     steps: draft.steps,
     cookedOn: current?.cookedOn ?? today,

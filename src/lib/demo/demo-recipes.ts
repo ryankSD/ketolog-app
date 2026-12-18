@@ -92,6 +92,7 @@ export function makeDemoRecipeBook(
         id: 'demo-chicken',
         title: 'Creamy chicken and cabbage',
         portionsMade: 2,
+        totalMinutes: 35,
         cookedOn: dateKeyDaysAgo(1),
         made: 1,
         driveFileId: 'demo-doc-chicken',
@@ -113,6 +114,7 @@ export function makeDemoRecipeBook(
         id: 'demo-chili',
         title: 'Turkey chili',
         portionsMade: 4,
+        totalMinutes: 50,
         cookedOn: dateKeyDaysAgo(2),
         made: 2,
         original: { id: 'demo-file-chili', name: 'Turkey chili.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
@@ -134,6 +136,7 @@ export function makeDemoRecipeBook(
         id: 'demo-eggroll',
         title: 'Egg roll bowl',
         portionsMade: 3,
+        totalMinutes: 25,
         cookedOn: dateKeyDaysAgo(12),
         made: 5,
         driveFileId: 'demo-doc-eggroll',
@@ -153,6 +156,7 @@ export function makeDemoRecipeBook(
         id: 'demo-dough',
         title: 'Keto pizza dough',
         portionsMade: 4,
+        totalMinutes: 30,
         cookedOn: dateKeyDaysAgo(16),
         made: 8,
         starred: true,
@@ -180,7 +184,8 @@ export function makeDemoRecipeBook(
     ],
     plans: [
       { id: 'demo-p1', recipeId: 'demo-chili', batchId: 'demo-b1', servings: 1, day: dateKeyDaysAgo(1), meal: 'LUNCH', updatedAt: 1 },
-      { id: 'demo-p2', recipeId: 'demo-chicken', batchId: 'demo-b2', servings: 1, day: dateKeyDaysAgo(0), meal: 'DINNER', updatedAt: 1 },
+      { id: 'demo-p2', recipeId: 'demo-chicken', batchId: 'demo-b2', servings: 1, day: dateKeyDaysAgo(0), meal: 'LUNCH', updatedAt: 1 },
+      { id: 'demo-p4', recipeId: 'demo-dough', batchId: null, servings: 2, day: dateKeyDaysAgo(0), meal: 'DINNER', updatedAt: 1 },
       { id: 'demo-p3', recipeId: 'demo-eggroll', batchId: null, servings: 2, day: dateKeyDaysAgo(-3), meal: 'DINNER', updatedAt: 1 },
     ],
     foodMatches: {},
@@ -283,6 +288,7 @@ export function answerDemoChat({
     recipe: {
       title: current?.title ?? 'Creamy chicken and cabbage',
       servings: current?.portionsMade ?? 2,
+      totalMinutes: current?.totalMinutes ?? 35,
       ingredients: [
         ...(current?.ingredients.map(({ food: _food, ...i }) => ({
           ...i,

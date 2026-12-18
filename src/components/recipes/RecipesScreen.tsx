@@ -131,7 +131,7 @@ export function RecipesScreen(props: RecipesScreenProps) {
                       today={today}
                       stillHave={needsStillHave(batch, now)}
                       onOpen={() => props.onOpenRecipe(recipe)}
-                      onLog={() => props.onLogBatch(batch)}
+                      onLogBatch={() => props.onLogBatch(batch)}
                       onToss={() => setConfirm({ kind: 'toss', batch, recipe })}
                       onKeep={() => props.onKeep(batch)}
                       {...planActions}
@@ -145,7 +145,13 @@ export function RecipesScreen(props: RecipesScreenProps) {
 
         {!searching && toMake.length > 0 && (
           <section className="mb-4">
-            <h2 className="flex min-h-12 items-center px-1 text-title font-bold">Scheduled to make</h2>
+            <SectionToggle
+              title="Scheduled to make"
+              count={toMake.length}
+              open={list.toMakeOpen}
+              onToggle={() => list.setToMakeOpen(!list.toMakeOpen)}
+            />
+            {list.toMakeOpen && (
             <ul className="grid gap-2.5">
               {toMake.map((recipe) => (
                 <ToMakeCard
@@ -158,6 +164,7 @@ export function RecipesScreen(props: RecipesScreenProps) {
                 />
               ))}
             </ul>
+            )}
           </section>
         )}
 

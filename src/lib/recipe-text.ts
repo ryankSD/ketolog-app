@@ -1,5 +1,6 @@
 import { formatNumber } from './client-utils';
 import { formatIngredient, groupBySection } from './ingredient-line';
+import { formatMinutes } from './leftovers';
 import type { RecipeText } from './recipe-doc';
 import { getNetCarbs, getRecipeTotals } from './recipe-math';
 import type { Nutrition, Recipe } from './recipe-types';
@@ -22,6 +23,7 @@ export function describeRecipe(recipe: Recipe): RecipeText {
     title: recipe.title,
     facts: [
       `Serving size: ${recipe.portionsMade}`,
+      ...(recipe.totalMinutes ? [`Total time: ${formatMinutes(recipe.totalMinutes)}`] : []),
       `Per serving: ${describeNutrition(perPortion)}`,
       `Whole recipe: ${describeNutrition(batch)}`,
       ...(missing.length > 0 ? [`Not counted: ${missing.join(', ')}`] : []),

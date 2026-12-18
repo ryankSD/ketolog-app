@@ -155,29 +155,40 @@ export function describePlan(
   };
 }
 
-/** One short line for the Log screen, or null when nothing needs it. */
-export function getLogLine(
-  plans: Plan[],
-  recipes: Recipe[],
-  now: Date
-): string | null {
+/** "40 min", "1 hr", "1 hr 35 min" */
+export function formatMinutes(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = Math.round(minutes % 60);
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} hr` : `${hours} hr ${rest} min`;
+}
+
+const MEAL_ORDER: MealType[] = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'];
+
+/** Planned meals the Log screen shows: today's and any missed, earliest first. */
+export function getDuePlans(plans: Plan[], now: Date): Plan[] {
   const today = toDayKey(now);
-  const due = plans
+  return plans
     .filter((p) => !p.deleted && p.day <= today)
-    .sort((a, b) => a.day.localeCompare(b.day));
-  if (due.length === 0) return null;
-  if (due.length > 1) return `${due.length} scheduled meals to check`;
-  const [plan] = due;
-  const title = recipes.find((r) => r.id === plan.recipeId)?.title ?? 'food';
-  if (plan.day < today) {
-    const day =
-      plan.day === addDays(today, -1)
+    .sort(
+      (a, b) =>
+        a.day.localeCompare(b.day) ||
+        MEAL_ORDER.indexOf(a.meal) - MEAL_ORDER.indexOf(b.meal)
+    );
+}
+
+/** "Leftovers scheduled for lunch yesterday", "Recipe to make for dinner today" */
+export function describeDue(plan: Plan, now: Date): string {
+  const today = toDayKey(now);
+  const meal = plan.meal === 'SNACK' ? 'a snack' : mealName(plan.meal);
+  const day =
+    plan.day === today
+      ? 'today'
+      : plan.day === addDays(today, -1)
         ? 'yesterday'
         : `on ${shortDate(plan.day)}`;
-    return `Did you eat the ${title.toLowerCase()} ${day}?`;
-  }
-  const meal = plan.meal === 'SNACK' ? 'Snack' : `${plan.meal[0]}${mealName(plan.meal).slice(1)}`;
-  return `${meal} today: ${title}`;
+  const kind = plan.batchId ? 'Leftovers scheduled' : 'Recipe to make';
+  return `${kind} for ${meal} ${day}`;
 }
 
 /** Leftovers still there a week after cooking are asked about once. */

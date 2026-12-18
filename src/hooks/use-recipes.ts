@@ -333,6 +333,49 @@ export function useRecipes(
     [change, showToast]
   );
 
+  /**
+   * The trash on a planned meal. Leftovers ask whether the serving is gone
+   * too; a recipe not cooked yet just comes off the schedule.
+   */
+  const removePlan = useCallback(
+    (planId: string) => {
+      const plan = findPlan(planId);
+      if (!plan) return;
+      if (!plan.batchId) {
+        unschedule(planId);
+        return;
+      }
+      const recipe = find(plan.recipeId);
+      const amount = formatServings(plan.servings);
+      ask({
+        title: `Take ${recipe?.title ?? 'it'} off your schedule?`,
+        note: `Toss ${amount} if it’s gone, or keep it in your leftovers.`,
+        yes: `Toss ${amount}`,
+        no: 'Keep in leftovers',
+        cancelable: true,
+        answer: (yes) => {
+          if (!yes) {
+            unschedule(planId);
+            return;
+          }
+          const undo = change((b) => {
+            const result = takeServings(b.batches, plan.recipeId, plan.servings, plan.batchId);
+            const ended = new Set(result.batches.filter((x) => x.deleted).map((x) => x.id));
+            return {
+              ...b,
+              batches: result.batches,
+              plans: b.plans.map((p) =>
+                p.id === planId || (p.batchId && ended.has(p.batchId)) ? { ...p, deleted: true } : p
+              ),
+            };
+          });
+          showToast(`Tossed ${amount}`, undo);
+        },
+      });
+    },
+    [change, showToast, unschedule]
+  );
+
   const toss = useCallback(
     (batchId: string) => {
       const undo = change((b) => ({
@@ -645,6 +688,7 @@ export function useRecipes(
     logOrSchedule,
     ateIt,
     unschedule,
+    removePlan,
     toss,
     keepBatch,
     star,
