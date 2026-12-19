@@ -73,10 +73,10 @@ interface RawDriveFile {
   };
 }
 
-async function driveFilesQuery(
+async function driveFilesPage(
   accessToken: string,
   params: URLSearchParams
-): Promise<RawDriveFile[]> {
+): Promise<{ files: RawDriveFile[]; nextPageToken?: string }> {
   const res = await fetch(`${GOOGLE_DRIVE_BASE_URL}/files?${params.toString()}`, {
     method: 'GET',
     headers: {
@@ -90,9 +90,18 @@ async function driveFilesQuery(
     throw new GoogleDriveApiError(message, res.status, details);
   }
 
-  const data = (await res.json()) as { files?: RawDriveFile[] };
-  return Array.isArray(data.files) ? data.files : [];
+  const data = (await res.json()) as {
+    files?: RawDriveFile[];
+    nextPageToken?: string;
+  };
+  return {
+    files: Array.isArray(data.files) ? data.files : [],
+    nextPageToken: data.nextPageToken,
+  };
 }
+
+const driveFilesQuery = async (accessToken: string, params: URLSearchParams) =>
+  (await driveFilesPage(accessToken, params)).files;
 
 /**
  * Lists folders across My Drive, Shared with me, Shared Drives, and folder shortcuts.
@@ -187,6 +196,8 @@ export interface ListDriveRecipeOptions {
   folderId?: string;
   includeSubfolders?: boolean;
   pageSize?: number;
+  /** More than the first page of files, up to this many pages */
+  maxPages?: number;
 }
 
 export async function listDriveRecipeFiles(
@@ -237,14 +248,20 @@ export async function listDriveRecipeFiles(
   const params = new URLSearchParams({
     q: qParts.join(' and '),
     fields:
-      'files(id,name,mimeType,modifiedTime,size,shortcutDetails(targetId,targetMimeType))',
+      'nextPageToken,files(id,name,mimeType,modifiedTime,size,shortcutDetails(targetId,targetMimeType))',
     orderBy: 'modifiedTime desc',
     pageSize: String(pageSize),
     supportsAllDrives: 'true',
     includeItemsFromAllDrives: 'true',
   });
 
-  const rawFiles = await driveFilesQuery(accessToken, params);
+  const rawFiles: RawDriveFile[] = [];
+  for (let page = 0; page < (opts.maxPages ?? 1); page++) {
+    const { files, nextPageToken } = await driveFilesPage(accessToken, params);
+    rawFiles.push(...files);
+    if (!nextPageToken) break;
+    params.set('pageToken', nextPageToken);
+  }
   const seenIds = new Set<string>();
   const results: DriveFileItem[] = [];
 

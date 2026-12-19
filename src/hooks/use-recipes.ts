@@ -11,12 +11,13 @@ import {
 } from '@/lib/leftovers';
 import { inferMealTypeForDate } from '@/lib/client-utils';
 import { liveBook, revertChanges } from '@/lib/recipe-book';
+import { toOriginal, toSavedFromFile } from '@/lib/recipe-files';
 import { getRecipeTotals } from '@/lib/recipe-math';
 import { printFiles, recipeToText, type PrintFile } from '@/lib/recipe-share';
 import { describeRecipe } from '@/lib/recipe-text';
 import type { Draft } from '@/lib/recipe-drafts';
-import type { Batch, Plan, Recipe, RecipeBook } from '@/lib/recipe-types';
-import type { FavoriteFoodItem, MealType, ParsedFoodItem } from '@/lib/types';
+import type { Batch, OriginalFile, Plan, Recipe, RecipeBook } from '@/lib/recipe-types';
+import type { DriveFileItem, FavoriteFoodItem, MealType, ParsedFoodItem } from '@/lib/types';
 import type { useAuth } from './use-auth';
 import type { FoodLog } from './use-food-log';
 import type { usePreferences } from './use-preferences';
@@ -559,6 +560,38 @@ export function useRecipes(
     [saveDoc, showToast, update]
   );
 
+  /**
+   * Saves a recipe just read from a Drive file, without asking: the file is
+   * the original, so there is nothing to review or to write to Drive. Null if
+   * the recipe it was updating is gone.
+   */
+  const saveFromFile = useCallback(
+    (draft: Draft, original: OriginalFile): Recipe | null => {
+      if (!draft.recipe) return null;
+      const base = draft.baseId ? (find(draft.baseId) ?? null) : null;
+      if (draft.baseId && !base) return null;
+      const recipe = toSavedFromFile(draft.recipe, original, base);
+      update((b) => ({
+        ...b,
+        recipes: [...b.recipes.filter((r) => r.id !== recipe.id), recipe],
+      }));
+      return recipe;
+    },
+    [update]
+  );
+
+  /** The file changed in Drive, but the owner wants the recipe as it is. */
+  const keepAsIs = useCallback(
+    (recipeId: string, file: DriveFileItem) =>
+      update((b) => ({
+        ...b,
+        recipes: b.recipes.map((r) =>
+          r.id === recipeId ? { ...r, original: toOriginal(file) } : r
+        ),
+      })),
+    [update]
+  );
+
   /** Opens the phone's share menu with the recipe as text. */
   const share = useCallback(
     async (recipe: Recipe) => {
@@ -695,6 +728,8 @@ export function useRecipes(
     star,
     remove,
     saveRecipe,
+    saveFromFile,
+    keepAsIs,
     docStates,
     retryDoc,
   };

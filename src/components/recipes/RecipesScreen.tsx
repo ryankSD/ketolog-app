@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode, type Ref } from 'react';
-import { ArrowDown, ArrowLeft, ChartNoAxesColumn, FileText, Image as ImageIcon, Loader2, RefreshCcw, Settings2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ChartNoAxesColumn, RefreshCcw, Settings2 } from 'lucide-react';
 import type { RecipeList } from '@/hooks/use-recipe-list';
 import { formatServings, needsStillHave, toDayKey } from '@/lib/leftovers';
 import type { Batch, Recipe, RecipeBook } from '@/lib/recipe-types';
@@ -10,6 +10,7 @@ import { TopBar } from '../TopBar';
 import { IconButton } from '../ui/button';
 import { ConfirmSheet } from '../ui/confirm-sheet';
 import { SearchField } from '../ui/field';
+import { DriveRecipes } from './DriveRecipes';
 import { LeftoverCard, RecipeCard, SectionToggle, ToMakeCard, UnsavedCard, type PlanActions } from './RecipeCards';
 
 const SORT_BUTTON =
@@ -29,6 +30,8 @@ interface RecipesScreenProps {
   /** Demo mode: the recipes are invented */
   isSample: boolean;
   syncing: boolean;
+  /** Anything that went wrong, above the recipes */
+  notices: ReactNode;
   dock: ReactNode;
   dockRef: Ref<HTMLDivElement>;
   planActions: PlanActions;
@@ -45,12 +48,14 @@ interface RecipesScreenProps {
   onStar: (recipe: Recipe) => void;
   onShare: (recipe: Recipe) => void;
   onDelete: (recipe: Recipe) => void;
-  onBringIn: (file: DriveFileItem) => void;
+  /** A file in the Drive folder that KetoLog hasn't read yet */
+  onOpenFile: (file: DriveFileItem) => void;
+  onConnectDrive: () => void;
 }
 
 type Confirm = { kind: 'toss'; batch: Batch; recipe: Recipe } | { kind: 'delete'; recipe: Recipe };
 
-/** Leftovers first, then what is scheduled, then every saved recipe. */
+/** Leftovers, what is scheduled, every saved recipe, then the rest of the Drive folder. */
 export function RecipesScreen(props: RecipesScreenProps) {
   const { book, list, unsaved, planActions } = props;
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -88,6 +93,7 @@ export function RecipesScreen(props: RecipesScreenProps) {
         }
       />
       <main className="mx-auto max-w-3xl px-3 pb-[calc(var(--dock-h)+32px)] pt-1.5">
+        {props.notices}
         {props.isSample && (
           <p className="mb-2 px-1 text-note text-ink-muted">Sample recipes, made up for trying the app.</p>
         )}
@@ -173,6 +179,7 @@ export function RecipesScreen(props: RecipesScreenProps) {
           <div className="mt-2 flex">
             <SearchField value={list.query} onChange={list.setQuery} placeholder="Find a recipe" aria-label="Find a recipe" />
           </div>
+          {book.recipes.length > 0 && (
           <div role="group" aria-label="Sort and filter recipes" className="mb-2.5 mt-1.5 flex gap-1">
             <button type="button" aria-pressed={list.sort === 'recent'} onClick={() => list.setSort('recent')} className={`${SORT_BUTTON} ${tone(list.sort === 'recent')}`}>
               Recent{list.sort === 'recent' && <ArrowDown className="h-5 w-5" />}
@@ -184,6 +191,7 @@ export function RecipesScreen(props: RecipesScreenProps) {
               Favorites
             </button>
           </div>
+          )}
           <ul className="grid gap-2.5">
             {list.shown.map((recipe) => (
               <RecipeCard
@@ -204,38 +212,23 @@ export function RecipesScreen(props: RecipesScreenProps) {
                 ? 'No saved recipe matches that.'
                 : list.onlyFavorites
                   ? 'No favorite recipes yet. Tap the star on one to add it.'
-                  : 'No recipes yet. Say what you have below, and a recipe starts.'}
+                  : list.drive.files.length > 0
+                    ? 'None in KetoLog yet. Open one from your folder, or create one below.'
+                    : 'None in KetoLog yet. Create one below.'}
             </p>
           )}
-          {(list.driveFiles.length > 0 || list.driveLoading) && (
-            <>
-              <h3 className="mt-5 px-1 text-meta font-semibold">In your Drive, not in KetoLog yet</h3>
-              {list.driveLoading && list.driveFiles.length === 0 && (
-                <p className="flex min-h-12 items-center gap-2 px-1 text-meta text-ink-muted">
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                  Looking in your Drive…
-                </p>
-              )}
-              <ul className="mt-1">
-                {list.driveFiles.map((file) => {
-                  const Icon = file.mimeType.startsWith('image/') ? ImageIcon : FileText;
-                  return (
-                    <li key={file.id} className="border-b border-line">
-                      <button type="button" onClick={() => props.onBringIn(file)} className="flex min-h-14 w-full items-center gap-3 px-1 text-left">
-                        <Icon className="h-5 w-5 shrink-0 text-accent" />
-                        <span className="min-w-0 flex-1 break-words">{file.name}</span>
-                        <span className="text-meta font-semibold text-accent">Bring in</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </>
-          )}
         </section>
+        {!list.onlyFavorites && (
+          <DriveRecipes
+            drive={list.drive}
+            onOpen={props.onOpenFile}
+            onOpenSettings={props.onOpenSettings}
+            onConnect={props.onConnectDrive}
+          />
+        )}
       </main>
       <div ref={props.dockRef} className="fixed inset-x-0 bottom-0 z-5 bg-canvas pb-[calc(10px+var(--safe-b))] pt-2.5 shadow-dock">
-        {props.dock}
+        <div className="mx-auto max-w-3xl px-3">{props.dock}</div>
       </div>
 
       {confirm?.kind === 'toss' && (

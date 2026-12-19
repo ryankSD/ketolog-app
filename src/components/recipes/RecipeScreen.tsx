@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowLeft, Cast, Check, Printer, Share2 } from 'lucide-react';
+import { ArrowLeft, Cast, Check, Loader2, Printer, Share2 } from 'lucide-react';
 import type { CastControls } from '@/hooks/use-cast';
 import { useDockHeight } from '@/hooks/use-dock-height';
 import type { RecipeChat as RecipeChatState } from '@/hooks/use-recipe-chat';
@@ -11,6 +11,7 @@ import type { Recipe } from '@/lib/recipe-types';
 import { TopBar } from '../TopBar';
 import { Button, IconButton } from '../ui/button';
 import { ConfirmSheet } from '../ui/confirm-sheet';
+import { Notice } from '../ui/notice';
 import { CastBar } from './CastBar';
 import { IngredientList } from './IngredientList';
 import { IngredientSheet } from './IngredientSheet';
@@ -28,6 +29,9 @@ interface RecipeScreenProps {
   linked: Array<{ label: string; recipe: Recipe }>;
   docState: DocState | null;
   folderName: string;
+  /** Set when the recipe's file was edited in Drive since it was read */
+  fileChange: { name: string; update: () => void; keep: () => void } | null;
+  onReadAgain: () => void;
   /** Set while this recipe is on the kitchen display */
   casting: CastControls | null;
   /** Undefined where casting isn't possible */
@@ -45,7 +49,8 @@ interface RecipeScreenProps {
 type OpenSheet =
   | { kind: 'ingredient'; id: string; labelPhoto?: File }
   | { kind: 'save'; thenLog: boolean }
-  | { kind: 'discard' };
+  | { kind: 'discard' }
+  | { kind: 'update' };
 
 function SavedState({ base, docState, onRetry }: { base: Recipe; docState: DocState | null; onRetry: () => void }) {
   if (docState === 'saving') {
@@ -75,6 +80,31 @@ function SavedState({ base, docState, onRetry }: { base: Recipe; docState: DocSt
   );
 }
 
+/** A Drive file opened for the first time: being read, or it couldn't be. */
+function FirstReading({ name, chat, onReadAgain }: { name: string; chat: RecipeChatState; onReadAgain: () => void }) {
+  if (chat.sending) {
+    return (
+      <div role="status" className="pt-10">
+        <Loader2 className="h-8 w-8 animate-spin text-accent" aria-hidden="true" />
+        <h2 className="mt-4 text-balance break-words text-figure font-bold leading-tight">Reading {name}…</h2>
+        <p className="mt-2 max-w-[60ch] text-ink-muted">
+          This takes a moment the first time. KetoLog saves what it reads, so next time it opens right away.
+        </p>
+      </div>
+    );
+  }
+  const answer = chat.messages.findLast((m) => m.from === 'app')?.text;
+  return (
+    <div role="alert" className="pt-10">
+      <h2 className="text-balance break-words text-figure font-bold leading-tight">Couldn’t open {name}</h2>
+      <p className="mt-2 max-w-[60ch] text-ink-muted">{chat.error ?? answer ?? 'KetoLog was closed before it finished.'}</p>
+      <Button className="mt-4" onClick={onReadAgain}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
 /** A recipe being written or changed, with the conversation below. */
 export function RecipeScreen({
   chat,
@@ -83,6 +113,8 @@ export function RecipeScreen({
   linked,
   docState,
   folderName,
+  fileChange,
+  onReadAgain,
   casting,
   onCast,
   onBack,
@@ -104,12 +136,14 @@ export function RecipeScreen({
       ? recipe?.ingredients.find((i) => i.id === sheet.id)
       : undefined;
   const isNew = base === null;
+  /** Opened from Drive, with no recipe to show or talk about yet */
+  const unread = recipe ? undefined : current?.original;
 
   return (
     <>
       <div className="print:hidden">
         <TopBar
-          title={isNew ? 'New recipe' : 'Recipe'}
+          title={isNew && !current?.original ? 'New recipe' : 'Recipe'}
           back={
             <IconButton aria-label="Back" onClick={onBack}>
               <ArrowLeft />
@@ -187,6 +221,29 @@ export function RecipeScreen({
                   </>
                 )}
               </div>
+              {chat.readingFile && (
+                <Notice tone="info" className="mt-3">
+                  Reading the new version from Drive…
+                </Notice>
+              )}
+              {fileChange && !unsaved && !chat.sending && (
+                <div className="mt-3 rounded-control bg-surface p-3.5 text-meta">
+                  <p role="status" className="break-words">
+                    <b className="font-semibold">{fileChange.name}</b> was changed in Drive since KetoLog read it.
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => (base?.edited ? setSheet({ kind: 'update' }) : fileChange.update())}
+                    >
+                      Update recipe
+                    </Button>
+                    <Button size="sm" variant="on-surface" onClick={fileChange.keep}>
+                      Keep as it is
+                    </Button>
+                  </div>
+                </div>
+              )}
               <div className="h-4" />
               <IngredientList
                 ingredients={recipe.ingredients}
@@ -210,21 +267,20 @@ export function RecipeScreen({
                 </section>
               )}
             </>
+          ) : unread ? (
+            <FirstReading name={unread.name} chat={chat} onReadAgain={onReadAgain} />
           ) : (
             <div className="pt-10">
-              <h2 className="text-balance text-figure font-bold leading-tight">
-                {current?.original ? `Reading ${current.original.name}…` : 'What do you have?'}
-              </h2>
-              {!current?.original && (
-                <p className="mt-2 max-w-[60ch] text-ink-muted">
-                  Say what’s on hand and roughly how much, such as “4 chicken thighs, half a cabbage and some cream”.
-                  You can change the recipe by talking it through.
-                </p>
-              )}
+              <h2 className="text-balance text-figure font-bold leading-tight">What do you have?</h2>
+              <p className="mt-2 max-w-[60ch] text-ink-muted">
+                Say what’s on hand and roughly how much, such as “4 chicken thighs, half a cabbage and some cream”.
+                You can change the recipe by talking it through.
+              </p>
             </div>
           )}
         </main>
 
+        {!unread && (
         <div
           ref={dockRef}
           className="fixed inset-x-0 bottom-0 z-5 border-t border-edge bg-canvas pb-[calc(10px+var(--safe-b))] pt-2.5 shadow-dock"
@@ -236,6 +292,7 @@ export function RecipeScreen({
             onRememberPreference={onRememberPreference}
           />
         </div>
+        )}
 
         {editing && (
           <IngredientSheet
@@ -263,6 +320,18 @@ export function RecipeScreen({
             onSave={(how) => {
               closeSheet();
               onSave(how, sheet.thenLog);
+            }}
+            onClose={closeSheet}
+          />
+        )}
+        {sheet?.kind === 'update' && fileChange && (
+          <ConfirmSheet
+            title="Replace your changes?"
+            description={`You changed this recipe in KetoLog. Updating writes it again as ${fileChange.name} has it, without your changes.`}
+            confirmLabel="Replace"
+            onConfirm={() => {
+              closeSheet();
+              fileChange.update();
             }}
             onClose={closeSheet}
           />

@@ -1,14 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { useCallback } from 'react';
 
 /**
  * Publishes the bottom area's height as --dock-h. It grows with photos, long
  * messages and notices, and the log and toast need to stay clear of it.
+ * A callback, since a screen can show its bottom area later.
  */
 export function useDockHeight() {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const dock = ref.current;
+  return useCallback((dock: HTMLDivElement | null) => {
     if (!dock) return;
     const root = document.documentElement;
     const observer = new ResizeObserver(() =>
@@ -20,6 +18,4 @@ export function useDockHeight() {
       root.style.removeProperty('--dock-h');
     };
   }, []);
-
-  return ref;
 }

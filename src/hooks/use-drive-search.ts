@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { describeFailure, type ApiResult } from '@/lib/api-client';
 
 interface DriveSearchOptions<T> {
@@ -22,16 +22,23 @@ export function useDriveSearch<T>({
   const [items, setItems] = useState<T[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What `items` answer, so old ones aren't taken for the current search's */
+  const [answered, setAnswered] = useState<{ query: string; search: unknown } | null>(null);
+  const latest = useRef(0);
 
   const run = useCallback(async () => {
     if (!enabled) return;
     setLoading(true);
     setError(null);
+    const id = ++latest.current;
     const result = await search(query);
+    // A newer search is on its way, and answers can arrive out of order
+    if (id !== latest.current) return;
     setLoading(false);
 
     if (result.ok) {
       setItems(result.data);
+      setAnswered({ query, search });
     } else if (result.status === 401) {
       onExpired();
     } else {
@@ -51,5 +58,12 @@ export function useDriveSearch<T>({
     return () => window.clearTimeout(timer);
   }, [enabled, run]);
 
-  return { items, loading, error, refresh: run };
+  return {
+    items,
+    loading,
+    error,
+    refresh: run,
+    /** The query `items` are for, or null if there are none from this search */
+    answeredQuery: answered?.search === search ? answered.query : null,
+  };
 }

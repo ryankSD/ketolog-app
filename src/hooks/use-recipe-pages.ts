@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { returnToRecipes } from '@/lib/auth-redirect';
 import { describeDue, formatServings, getDuePlans, getServingsLeft } from '@/lib/leftovers';
+import { findFromFile, toOriginal } from '@/lib/recipe-files';
 import { getNetCarbs, getRecipeTotals } from '@/lib/recipe-math';
 import { readStorage, writeStorage } from '@/lib/storage';
 import { isUnsaved } from '@/lib/recipe-drafts';
@@ -26,8 +28,15 @@ export function useRecipePages(app: KetoLog, { view, openScreen }: Navigation) {
   const { book } = recipes;
 
   const list = useRecipeList(book.recipes, {
-    connected: auth.status.driveConnected,
-    folderId: preferences.recipesFolder?.id ?? null,
+    state: !auth.checked
+      ? 'checking'
+      : auth.status.driveConnected
+        ? 'on'
+        : auth.status.driveExpired
+          ? 'expired'
+          : 'off',
+    folder: preferences.recipesFolder,
+    isShowing: view === 'recipes',
     onExpired: auth.markDriveExpired,
   });
 
@@ -42,10 +51,12 @@ export function useRecipePages(app: KetoLog, { view, openScreen }: Navigation) {
     const left = lastView.current === 'recipe' && view !== 'recipe';
     lastView.current = view;
     if (!left || !chat.current) return;
+    const { readingFile } = chat;
     const keep = chat.sending || isUnsaved(chat.current, book.recipes);
     chat.close();
     fromPlan.current = null;
-    if (keep) showToast('Kept on this phone. Not saved yet.');
+    if (readingFile) showToast('Still reading it. It’ll be in your recipes soon.');
+    else if (keep) showToast('Kept on this phone. Not saved yet.');
   }, [book.recipes, chat, showToast, view]);
 
   const unsaved = useMemo(
@@ -100,15 +111,42 @@ export function useRecipePages(app: KetoLog, { view, openScreen }: Navigation) {
     );
   };
 
-  /** A Drive file becomes a new recipe, written as the file says. */
-  const bringIn = (file: DriveFileItem) => {
-    const original = { id: file.id, name: file.name, mimeType: file.mimeType };
+  /**
+   * Opens a file from the recipes folder. The first time, it is read into a
+   * recipe, written as the file says, and saved; after that it's a recipe.
+   */
+  const openFile = (file: DriveFileItem) => {
+    const saved = findFromFile(book.recipes, file.id);
+    if (saved) return openRecipe(saved);
+    const started = chat.drafts.filter((d) => d.original?.id === file.id && !d.baseId);
+    const waiting = started.find((d) => d.recipe || chat.isSending(d.id));
+    if (waiting) return resume(waiting.id);
+    // Left over from KetoLog being closed while it read the file
+    started.forEach((d) => chat.discard(d.id));
+    const original = toOriginal(file);
     chat.startNew(original);
     openScreen('recipe');
-    void chat.send(`Bring in ${file.name}`, original);
+    void chat.send(`Read ${file.name}`, original);
+  };
+
+  /** After a file couldn't be read */
+  const readAgain = () => {
+    const original = chat.current?.original;
+    if (original) void chat.send(`Read ${original.name}`, original);
   };
 
   const base = find(chat.current?.baseId);
+  const changedFile = base && list.findChangedFile(base);
+  /** The open recipe's file was edited in Drive since it was read */
+  const fileChange =
+    base && changedFile
+      ? {
+          name: changedFile.name,
+          update: () =>
+            void chat.send(`Update from ${changedFile.name}`, toOriginal(changedFile)),
+          keep: () => recipes.keepAsIs(base.id, changedFile),
+        }
+      : null;
   const isOpenUnsaved = chat.current ? isUnsaved(chat.current, book.recipes) : false;
   const linked = base
     ? [
@@ -192,7 +230,10 @@ export function useRecipePages(app: KetoLog, { view, openScreen }: Navigation) {
     openLinked,
     resume,
     discard,
-    bringIn,
+    openFile,
+    readAgain,
+    fileChange,
+    rememberToReturn: returnToRecipes,
     base,
     isOpenUnsaved,
     linked,

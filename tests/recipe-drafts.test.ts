@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readRecipe } from '../src/lib/recipe-book.ts';
 import { isUnsaved, readDrafts, type Draft } from '../src/lib/recipe-drafts.ts';
 import type { Recipe } from '../src/lib/recipe-types.ts';
 
@@ -25,6 +26,18 @@ const draft = (recipe: Recipe | null, baseId: string | null): Draft => ({
 test('a saved recipe opened and not changed has nothing unsaved', () => {
   // Saving stamps the book's copy, which doesn't count as a change
   assert.equal(isUnsaved(draft({ ...saved, updatedAt: 99 }, 'r1'), [saved]), false);
+});
+
+test('a copy back from Drive with its fields in another order is the same recipe', () => {
+  const per100g = {
+    calories: 60, fatGrams: 0, proteinGrams: 10, totalCarbsGrams: 5, fiberGrams: 0, sugarAlcoholsGrams: 0,
+  };
+  // As the food search makes it, with the brand first
+  const food = { source: 'usda' as const, sourceId: '1', name: 'Soy sauce', brand: 'Kikkoman', per100g };
+  const opened = { ...saved, ingredients: [{ ...saved.ingredients[0], food }] };
+  const synced = readRecipe(JSON.parse(JSON.stringify(opened)))!;
+  assert.notEqual(JSON.stringify(synced.ingredients), JSON.stringify(opened.ingredients));
+  assert.equal(isUnsaved(draft(opened, 'r1'), [synced]), false);
 });
 
 test('changing an amount leaves it unsaved', () => {

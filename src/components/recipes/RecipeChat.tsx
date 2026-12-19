@@ -1,15 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowUp,
   Camera,
   ChevronDown,
   Loader2,
   MessageCircle,
   X,
 } from 'lucide-react';
-import { useAutoGrow } from '@/hooks/use-auto-grow';
 import { useDismissable } from '@/hooks/use-dismissable';
 import type {
   ChatMessage,
@@ -18,6 +16,7 @@ import type {
 import { formatNumber } from '@/lib/client-utils';
 import type { RecipeOption } from '@/lib/recipe-draft';
 import { Button, IconButton } from '../ui/button';
+import { MessageBox } from '../ui/message-box';
 import { Notice } from '../ui/notice';
 
 function Options({
@@ -184,7 +183,6 @@ export function RecipeChat({
   const { recipe, messages, sending, error, needsLabel } = chat;
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
-  const textRef = useAutoGrow(text);
   const listRef = useRef<HTMLOListElement>(null);
   const panelRef = useDismissable<HTMLDivElement>(open, () => setOpen(false));
 
@@ -210,21 +208,11 @@ export function RecipeChat({
   const submit = async () => {
     const message = text.trim();
     if (!message || sending) return;
-    textRef.current?.blur();
     setText('');
     setOpen(true);
     // Put back if it wasn't answered, unless something new was typed
     if (!(await chat.send(message))) setText((now) => now || message);
   };
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      void submit();
-    }
-  };
-
-  const placeholder = recipe ? 'Ask or change something' : 'What do you have?';
 
   return (
     <div ref={panelRef} className="mx-auto max-w-3xl px-3">
@@ -307,35 +295,13 @@ export function RecipeChat({
 
       {error && <Notice className="mb-2.5">{error}</Notice>}
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-        className="flex items-end rounded-panel border-[1.5px] border-line bg-field p-0.75 pl-2 focus-within:border-accent"
-      >
-        <textarea
-          ref={textRef}
-          rows={1}
-          enterKeyHint="send"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          className="h-12 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-3 text-body leading-6 outline-none"
-        />
-        {text.trim() && (
-          <button
-            type="submit"
-            disabled={sending}
-            aria-label="Send"
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-tile bg-accent text-on-accent transition duration-150 active:scale-95 disabled:opacity-60"
-          >
-            <ArrowUp />
-          </button>
-        )}
-      </form>
+      <MessageBox
+        value={text}
+        onChange={setText}
+        onSend={() => void submit()}
+        placeholder={recipe ? 'Ask or change something' : 'What do you have?'}
+        sending={sending}
+      />
     </div>
   );
 }

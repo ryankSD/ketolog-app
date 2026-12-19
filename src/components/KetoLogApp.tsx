@@ -13,7 +13,6 @@ import { useView } from '@/hooks/use-view';
 import { isDemoMode } from '@/lib/demo/demo-mode';
 import type { FavoriteFoodItem } from '@/lib/types';
 import { AppNotices } from './AppNotices';
-import { Composer } from './Composer';
 import { ConfirmationModal } from './ConfirmationModal';
 import { DrivePickerModal } from './DrivePickerModal';
 import { FavoriteEditorModal } from './FavoriteEditorModal';
@@ -27,6 +26,7 @@ import { PrintSheet } from './recipes/SaveSheet';
 import { SettingsModal } from './SettingsModal';
 import { TopBar } from './TopBar';
 import { IconButton } from './ui/button';
+import { MessageBox } from './ui/message-box';
 import { Toast } from './ui/toast';
 
 const recipeIdOf = (favorite: FavoriteFoodItem) =>
@@ -85,23 +85,20 @@ export function KetoLogApp() {
           syncing={pages.syncing}
           dockRef={recipesDockRef}
           dock={
-            <Composer
-              value={composer.input}
-              onChange={composer.setInput}
-              onSubmit={chatBox.submit}
-              placeholder="What do you want to make?"
-              attachments={composer.attachments}
-              onAddPhotos={composer.addPhotos}
-              onRemoveAttachment={composer.removeAttachment}
-              onOpenRecipes={composer.openDrivePicker}
-              onCreateRecipe={createRecipe}
-              parsing={composer.parsing}
-              processingPhoto={composer.processingPhoto}
+            <MessageBox
+              value={chatBox.newRecipe}
+              onChange={chatBox.setNewRecipe}
+              onSend={chatBox.createRecipe}
+              placeholder="Create a new recipe"
+              sendLabel="Create recipe"
             />
           }
           planActions={pages.planActions}
           onBack={closeScreen}
-          onSync={() => void app.recipeBook.sync()}
+          onSync={() => {
+            void app.recipeBook.sync();
+            pages.list.drive.refresh();
+          }}
           onOpenInsights={() => openScreen('insights')}
           onOpenSettings={openSettings}
           onOpenRecipe={pages.openRecipe}
@@ -115,7 +112,18 @@ export function KetoLogApp() {
           onStar={(recipe) => recipes.star(recipe.id)}
           onShare={(recipe) => void recipes.share(recipe)}
           onDelete={(recipe) => recipes.remove(recipe.id)}
-          onBringIn={pages.bringIn}
+          notices={
+            <AppNotices
+              expiredMessage={null}
+              error={app.error}
+              onDismissError={app.dismissError}
+              unsaved={[]}
+              onDismissUnsaved={app.foodLog.dismissUnsaved}
+              className="mb-3 mt-1.5"
+            />
+          }
+          onOpenFile={pages.openFile}
+          onConnectDrive={pages.rememberToReturn}
         />
       )}
       {view === 'recipe' && (
@@ -125,6 +133,8 @@ export function KetoLogApp() {
           unsaved={pages.isOpenUnsaved}
           linked={pages.linked}
           docState={pages.docState}
+          fileChange={pages.fileChange}
+          onReadAgain={pages.readAgain}
           folderName={preferences.recipesFolder?.name ?? 'your Google Drive'}
           casting={pages.base?.id === cast.castingId ? cast.controls : null}
           onCast={cast.available ? cast.cast : undefined}

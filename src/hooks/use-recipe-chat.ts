@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as api from '@/lib/api-client';
+import type { ApiFailure } from '@/lib/api-client';
 import { toLocalDateKey } from '@/lib/client-utils';
 import { pickFood } from '@/lib/food-search';
 import {
@@ -7,6 +8,7 @@ import {
   applyOption,
   type RecipeOption,
 } from '@/lib/recipe-draft';
+import { fillFood, keepFoods, withFood } from '@/lib/recipe-files';
 import { getNetCarbs, getRecipeTotals } from '@/lib/recipe-math';
 import {
   isUnsaved,
@@ -50,6 +52,14 @@ function loadDrafts(): Draft[] {
 const settle = (messages: ChatMessage[]): ChatMessage[] =>
   messages.map(({ id, from, text }) => ({ id, from, text }));
 
+/** What happens once a Drive file was read, or couldn't be. */
+export interface FileReader {
+  /** Saves what was read. Null if it has nowhere to go any more. */
+  onRead: (draft: Draft, file: OriginalFile, isOpen: boolean) => Recipe | null;
+  /** `failure` is null when there was an answer, but no recipe in it */
+  onFailed: (file: OriginalFile, isOpen: boolean, failure: ApiFailure | null) => void;
+}
+
 /**
  * The recipe being created and the conversation about it. Kept on the device,
  * so leaving the app loses neither.
@@ -57,18 +67,21 @@ const settle = (messages: ChatMessage[]): ChatMessage[] =>
 export function useRecipeChat(
   { book, update }: Pick<RecipeBookStore, 'book' | 'update'>,
   /** Sent with every message, never shared */
-  foodPreferences: string[]
+  foodPreferences: string[],
+  fileReader: FileReader
 ) {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   /** Earlier versions of the open recipe, for Undo */
   const [previous, setPrevious] = useState<Array<Recipe | null>>([]);
   /** Drafts waiting for an answer. Each draft asks one thing at a time. */
-  const [sendingIds, setSendingIds] = useState<ReadonlySet<string>>(new Set());
-  const sendingRef = useRef<ReadonlySet<string>>(new Set());
-  const setSending = useCallback((id: string, on: boolean) => {
-    const next = new Set(sendingRef.current);
-    if (on) next.add(id);
+  const [sendingIds, setSendingIds] = useState<ReadonlyMap<string, 'message' | 'file'>>(
+    new Map()
+  );
+  const sendingRef = useRef<ReadonlyMap<string, 'message' | 'file'>>(new Map());
+  const setSending = useCallback((id: string, what: 'message' | 'file' | null) => {
+    const next = new Map(sendingRef.current);
+    if (what) next.set(id, what);
     else next.delete(id);
     sendingRef.current = next;
     setSendingIds(next);
@@ -85,6 +98,9 @@ export function useRecipeChat(
   const [error, setError] = useState<string | null>(null);
   /** Names of foods whose nutrition is being looked up */
   const [lookingUp, setLookingUp] = useState<ReadonlySet<string>>(new Set());
+  const lookingRef = useRef(new Set<string>());
+  /** Recipes whose missing nutrition was looked for since KetoLog was opened */
+  const completed = useRef(new Set<string>());
   /** Names of foods no label was found for, until a photo or a skip */
   const [unlabeled, setUnlabeled] = useState<ReadonlySet<string>>(new Set());
   /** Foods found for suggested changes, by lowercased name */
@@ -98,6 +114,8 @@ export function useRecipeChat(
   const openRef = useRef<string | null>(null);
   const preferencesRef = useRef(foodPreferences);
   preferencesRef.current = foodPreferences;
+  const readerRef = useRef(fileReader);
+  readerRef.current = fileReader;
   const recipesRef = useRef(book.recipes);
   recipesRef.current = book.recipes;
 
@@ -176,6 +194,7 @@ export function useRecipeChat(
       if (remembered) return remembered;
 
       setLookingUp((names) => new Set(names).add(name));
+      lookingRef.current.add(name);
       try {
         const found = await api.searchFoods(searchTerm);
         const match = found.ok ? pickFood(searchTerm, found.data) : null;
@@ -197,6 +216,7 @@ export function useRecipeChat(
         setUnlabeled((names) => new Set(names).add(name));
         return null;
       } finally {
+        lookingRef.current.delete(name);
         setLookingUp((names) => {
           const next = new Set(names);
           next.delete(name);
@@ -207,23 +227,40 @@ export function useRecipeChat(
     [book.foodMatches]
   );
 
-  /** Fills in one ingredient's data. Undo doesn't step back through this. */
+  /**
+   * Fills in one ingredient's data. Undo doesn't step back through this. Also
+   * fills in the recipe it was saved as, since that can happen while this is
+   * looking: `savedId`, and whichever the draft is of by then. The recipe may
+   * have been closed since, or closed and opened again as another draft.
+   */
   const fillIn = useCallback(
-    async (draftId: string, { id, name }: Ingredient, searchTerm: string) => {
+    async (
+      draftId: string,
+      { id, name }: Ingredient,
+      searchTerm: string,
+      savedId?: string
+    ) => {
       const food = await findFood(name, searchTerm);
-      const current = draftOf(draftId)?.recipe;
-      const asked = current?.ingredients.find((i) => i.id === id);
-      if (!food || !current || !asked) return;
-      // Changed, or chosen by hand, while this was looking
-      if (asked.food || asked.name !== name) return;
-      commitTo(draftId, {
-        recipe: {
-          ...current,
-          ingredients: current.ingredients.map((i) =>
-            i.id === id ? { ...i, food } : i
-          ),
-        },
+      if (!food) return;
+      const savedIds = new Set([savedId, draftOf(draftId)?.baseId]);
+      update((b) => {
+        let { recipes } = b;
+        for (const saved of savedIds) {
+          if (saved) recipes = fillFood(recipes, saved, { id, name }, food);
+        }
+        return recipes === b.recipes ? b : { ...b, recipes };
       });
+      let isFilled = false;
+      for (const draft of draftsRef.current) {
+        const isSame =
+          draft.id === draftId || (draft.baseId !== null && savedIds.has(draft.baseId));
+        if (!isSame || !draft.recipe) continue;
+        const filled = withFood(draft.recipe, { id, name }, food);
+        if (filled === draft.recipe) continue;
+        commitTo(draft.id, { recipe: filled });
+        if (draft.id === draftId) isFilled = true;
+      }
+      if (!isFilled) return;
       const { brand } = food;
       if (brand && !name.toLowerCase().includes(brand.toLowerCase())) {
         const note = `I used the ${brand} label for the ${name}. Different brand? Tell me which.`;
@@ -241,7 +278,7 @@ export function useRecipeChat(
         }
       }
     },
-    [commitTo, findFood, say]
+    [commitTo, findFood, say, update]
   );
 
   /** Looks up new foods in suggestions, so each can show its net carbs. */
@@ -266,7 +303,7 @@ export function useRecipeChat(
 
   /**
    * Says something about the open recipe. Resolves true if it was answered.
-   * A `file` is read into a new recipe, as it is written.
+   * A `file` is read into the recipe as it is written, and saved right away.
    */
   const send = useCallback(
     async (text: string, file?: OriginalFile): Promise<boolean> => {
@@ -274,26 +311,38 @@ export function useRecipeChat(
       const id = openRef.current;
       const draft = draftOf(id);
       if (!message || !id || !draft || sendingRef.current.has(id)) return false;
-      setSending(id, true);
+      setSending(id, file ? 'file' : 'message');
       setError(null);
 
-      const history = draft.messages.map((m) => ({ from: m.from, text: m.text }));
+      // A file is written down by itself, not mixed with what was there
+      const history = file
+        ? []
+        : draft.messages.map((m) => ({ from: m.from, text: m.text }));
       const sentId = say(id, { from: 'you', text: message });
       const result = await api.sendRecipeMessage({
         message,
         history,
-        current: draft.recipe,
+        current: file ? null : draft.recipe,
         preferences: preferencesRef.current,
         ...(file ? { file } : {}),
       });
-      setSending(id, false);
+      setSending(id, null);
       const now = draftOf(id);
       if (!now) return false;
+      const isOpen = openRef.current === id;
+      const drop = () => store(draftsRef.current.filter((d) => d.id !== id));
+      const giveUp = (failure: ApiFailure | null) => {
+        if (!file) return;
+        readerRef.current.onFailed(file, isOpen, failure);
+        // Nothing was read and the owner has left, so there is nothing to keep
+        if (!isOpen && !isUnsaved(now, recipesRef.current)) drop();
+      };
 
       if (!result.ok) {
         // Taken back out, since the text stays in the box to send again
         commitTo(id, { messages: now.messages.filter((m) => m.id !== sentId) });
-        if (openRef.current === id) {
+        giveUp(result);
+        if (isOpen) {
           setError(
             api.describeFailure(
               result,
@@ -316,14 +365,46 @@ export function useRecipeChat(
       if (!answer) {
         say(id, { from: 'app', text: reply, options, ...preference });
         lookUpOptions(options);
+        giveUp(null);
         return true;
       }
       const next = applyDraft(
-        now.recipe,
+        file ? null : now.recipe,
         answer,
         toLocalDateKey(new Date()),
         makeId
       );
+      if (file) {
+        const kept = keepFoods(next, now.recipe);
+        const read = {
+          ...kept,
+          // Saved with it, to look again if KetoLog is closed before it's found
+          ingredients: kept.ingredients.map((ingredient, i) =>
+            ingredient.food
+              ? ingredient
+              : { ...ingredient, searchTerm: answer.ingredients[i].searchTerm }
+          ),
+        };
+        commitTo(id, {
+          recipe: read,
+          messages: [
+            ...settle(now.messages),
+            // Saved already, so there is no Undo to offer
+            { id: makeId(), from: 'app', text: reply || `This is ${file.name}.`, isChange: false },
+          ],
+        });
+        const saved = readerRef.current.onRead({ ...now, recipe: read }, file, isOpen);
+        if (!isOpen) drop();
+        else if (saved) {
+          commitTo(id, { recipe: saved, baseId: saved.id, original: undefined });
+          setPrevious([]);
+        }
+        for (const ingredient of read.ingredients) {
+          if (ingredient.food) continue;
+          void fillIn(id, ingredient, ingredient.searchTerm ?? ingredient.name, saved?.id);
+        }
+        return true;
+      }
       change(id, next, reply || 'Updated the recipe.');
       if (preference.preference) say(id, { from: 'app', text: '', ...preference });
       next.ingredients.forEach((ingredient, i) => {
@@ -333,7 +414,7 @@ export function useRecipeChat(
       });
       return true;
     },
-    [change, commitTo, fillIn, lookUpOptions, say, setSending]
+    [change, commitTo, fillIn, lookUpOptions, say, setSending, store]
   );
 
   const findOptionFood = useCallback(
@@ -480,16 +561,43 @@ export function useRecipeChat(
     [open, store]
   );
 
+  /**
+   * Looks again for nutrition a recipe read from Drive is missing, since
+   * KetoLog may have been closed while it was looking. Once per recipe until
+   * KetoLog is closed, so a food that has none isn't searched for every time.
+   */
+  const completeFoods = useCallback(
+    (draftId: string, recipe: Recipe) => {
+      if (!recipe.original || completed.current.has(recipe.id)) return;
+      completed.current.add(recipe.id);
+      for (const ingredient of recipe.ingredients) {
+        if (ingredient.food || lookingRef.current.has(ingredient.name)) continue;
+        void fillIn(
+          draftId,
+          ingredient,
+          ingredient.searchTerm ?? ingredient.name,
+          recipe.id
+        );
+      }
+    },
+    [fillIn]
+  );
+
   /** Opens a saved recipe, or the changes to it that weren't saved. */
   const openSaved = useCallback(
     (recipe: Recipe) => {
       const waiting = draftsRef.current.find((d) => d.baseId === recipe.id);
-      if (waiting) return open(waiting.id);
-      const draft: Draft = { id: makeId(), recipe, messages: [], baseId: recipe.id };
-      store([draft, ...draftsRef.current]);
+      const draft: Draft = waiting ?? {
+        id: makeId(),
+        recipe,
+        messages: [],
+        baseId: recipe.id,
+      };
+      if (!waiting) store([draft, ...draftsRef.current]);
       open(draft.id);
+      completeFoods(draft.id, recipe);
     },
-    [open, store]
+    [completeFoods, open, store]
   );
 
   /**
@@ -583,6 +691,9 @@ export function useRecipeChat(
     skipLabel,
     messages,
     sending: openId !== null && sendingIds.has(openId),
+    /** The answer on its way is a Drive file being read */
+    readingFile: openId !== null && sendingIds.get(openId) === 'file',
+    isSending: (id: string) => sendingIds.has(id),
     error,
     lookingUp,
     send,

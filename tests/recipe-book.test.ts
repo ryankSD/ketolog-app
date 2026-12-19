@@ -204,6 +204,12 @@ test('only changed items are marked as changed', () => {
   assert.equal(after.recipes[0].updatedAt, 10);
 });
 
+test('a second change in the same moment wins over the first in a sync', () => {
+  const first = stampChanges(book, { ...book, recipes: [{ ...recipe, title: 'One' }] }, 50);
+  const second = stampChanges(first, { ...first, recipes: [{ ...first.recipes[0], title: 'Two' }] }, 50);
+  assert.equal(mergeBooks(second, first).recipes[0].title, 'Two');
+});
+
 test('undo puts back only what one action changed', () => {
   const before = book;
   const added: Batch = { ...batch, id: 'b2', servingsLeft: 3 };

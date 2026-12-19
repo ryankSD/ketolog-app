@@ -202,12 +202,14 @@ export function useFoodLog(
     return result.data;
   }, [clearHealthExpired, reportFailure]);
 
-  /** Loads the log again. Resolves false if it could not. */
+  /**
+   * Loads the log again. Resolves false if it could not. Leaves any message
+   * showing, since the first load runs just after one about signing in.
+   */
   const reload = useCallback(
     () =>
       enqueue(async () => {
         setLoading(true);
-        setError(null);
         const next = await fetchEntries();
         setLoading(false);
         if (!next) return false;
@@ -215,7 +217,7 @@ export function useFoodLog(
         setLoaded(true);
         return true;
       }),
-    [commit, enqueue, fetchEntries, setError]
+    [commit, enqueue, fetchEntries]
   );
 
   /**
@@ -242,12 +244,13 @@ export function useFoodLog(
   /** Reloads after a save, then updates the history sheet for the days touched. */
   const refreshAfterSave = useCallback(
     async (timestamps: string[]) => {
+      setError(null);
       if (!(await reload())) return;
       for (const key of new Set(timestamps.map((t) => toLocalDateKey(t)))) {
         syncDay(key);
       }
     },
-    [reload, syncDay]
+    [reload, setError, syncDay]
   );
 
   /**

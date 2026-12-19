@@ -48,6 +48,8 @@ export async function GET(request: NextRequest) {
     searchQuery: q,
     folderId: folderId || undefined,
     includeSubfolders: Boolean(folderId),
+    // A chosen folder is listed whole, up to 500 files
+    ...(folderId ? { pageSize: 100, maxPages: 5 } : {}),
   };
 
   try {

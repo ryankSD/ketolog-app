@@ -32,6 +32,8 @@ export interface Ingredient {
   grams: number | null;
   /** Null when no nutrition data has been found */
   food: FoodMatch | null;
+  /** What to look for in the food data, kept until it is found */
+  searchTerm?: string;
 }
 
 export interface RecipeStep {
@@ -59,6 +61,8 @@ export interface OriginalFile {
   id: string;
   name: string;
   mimeType: string;
+  /** When it was last changed in Drive as of being read, to notice later edits */
+  modifiedTime?: string;
 }
 
 export interface Recipe {

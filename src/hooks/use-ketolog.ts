@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getAuthStatus } from '@/lib/api-client';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getAuthStatus, isDriveAuthExpired } from '@/lib/api-client';
 import { consumeAuthRedirect } from '@/lib/auth-redirect';
 import { makeFavoriteKey } from '@/lib/client-utils';
 import type { FavoriteTaps } from '@/lib/favorite-taps';
@@ -9,8 +9,8 @@ import { useFoodLog } from './use-food-log';
 import { useMealComposer } from './use-meal-composer';
 import { usePreferences } from './use-preferences';
 import { useRecipeBook } from './use-recipe-book';
-import { useRecipeChat } from './use-recipe-chat';
-import { RECIPE_FAVORITE_PREFIX, useRecipes } from './use-recipes';
+import { useRecipeChat, type FileReader } from './use-recipe-chat';
+import { RECIPE_FAVORITE_PREFIX, useRecipes, type Recipes } from './use-recipes';
 import { useToast } from './use-toast';
 
 /** Everything the app shell needs, with the startup sequence that links it. */
@@ -24,9 +24,30 @@ export function useKetoLog() {
   );
   const { toast, show: showToast, dismiss: dismissToast } = useToast();
   // Here rather than on its screen, so an answer still arrives after leaving
-  const recipeChat = useRecipeChat(recipeBook, preferences.foodPreferences);
+  const saveFromFile = useRef<Recipes['saveFromFile']>(() => null);
+  const fileReader: FileReader = {
+    onRead: (draft, file, isOpen) => {
+      const saved = saveFromFile.current(draft, file);
+      if (saved) {
+        showToast(
+          draft.baseId
+            ? `Updated ${saved.title} from Drive`
+            : isOpen
+              ? 'Saved to your recipes'
+              : `${saved.title} is in your recipes`
+        );
+      }
+      return saved;
+    },
+    onFailed: (file, isOpen, failure) => {
+      if (failure && isDriveAuthExpired(failure)) auth.markDriveExpired();
+      if (!isOpen) showToast(`Couldn’t read ${file.name}. Open it to try again.`);
+    },
+  };
+  const recipeChat = useRecipeChat(recipeBook, preferences.foodPreferences, fileReader);
   const foodLog = useFoodLog(auth, setError, showToast, dismissToast);
   const recipes = useRecipes(recipeBook, foodLog, auth, preferences, showToast);
+  saveFromFile.current = recipes.saveFromFile;
   const composer = useMealComposer(
     auth,
     preferences,
@@ -50,7 +71,7 @@ export function useKetoLog() {
   useEffect(() => {
     const redirect = consumeAuthRedirect();
     if (redirect.errorMessage) setError(redirect.errorMessage);
-    if (redirect.driveJustConnected) openDrivePicker();
+    if (redirect.driveJustConnected && !redirect.isBackOnRecipes) openDrivePicker();
   }, [openDrivePicker]);
 
   // Check sign-in once, then load the log and any newer Drive backup
@@ -82,6 +103,7 @@ export function useKetoLog() {
   }, [finishCheck, markHealthExpired, reload, restore]);
 
   const sync = useCallback(async () => {
+    setError(null);
     if (await reload()) showToast('Log is up to date');
   }, [reload, showToast]);
 

@@ -36,6 +36,9 @@ import {
  * - `&fail=load|save` to make the food log fail
  * - `&fail=recipes` to make saving recipes to Drive fail
  * - `&fail=steps` to make matching ingredients to steps fail
+ * - `&fail=files` to make listing Drive files fail, `&fail=read` reading one
+ * - `&drive=out|expired` for the Drive sign-in states, `&drive=nofolder` for no
+ *   recipes folder, `&drive=edited` for files edited in Drive just now
  */
 const options = new URLSearchParams(
   typeof window === 'undefined' ? '' : window.location.search
@@ -196,7 +199,10 @@ let backup: AppBackupPayload = {
   version: 1,
   updatedAt: 1,
   targets: DEFAULT_DAILY_TARGETS,
-  recipesFolder: { id: 'demo-folder', name: 'Keto recipes' },
+  recipesFolder:
+    options.get('drive') === 'nofolder'
+      ? null
+      : { id: 'demo-folder', name: 'Keto recipes' },
   saveMealPhotos: false,
   favoriteTaps: DEFAULT_FAVORITE_TAPS,
   favorites: FAVORITES.map(({ time: _time, ...item }, i) => ({
@@ -273,8 +279,8 @@ const auth: AuthStatusResponse = {
   authenticated: !options.has('auth'),
   configured: true,
   expired: options.get('auth') === 'expired',
-  driveConnected: true,
-  driveExpired: false,
+  driveConnected: !['out', 'expired'].includes(options.get('drive') ?? ''),
+  driveExpired: options.get('drive') === 'expired',
 };
 
 function json(body: unknown, status = 200): Response {
@@ -365,6 +371,13 @@ export async function demoFetch(
     case '/api/recipes/book':
       return recipes(method, body);
     case '/api/recipes/chat':
+      if ((body as RecipeMessageRequest).file) {
+        // Long enough to see it being read, and to leave meanwhile
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        if (options.get('fail') === 'read') {
+          return json({ error: 'Sample error: the file couldn’t be read.' }, 502);
+        }
+      }
       return json(answerDemoChat(body as RecipeMessageRequest));
     case '/api/recipes/steps':
       return options.get('fail') === 'steps'
@@ -389,6 +402,9 @@ export async function demoFetch(
     case '/api/drive/photos':
       return json({ ok: true });
     case '/api/drive/files':
+      if (options.get('fail') === 'files') {
+        return json({ error: 'Sample error: Drive is unavailable.' }, 503);
+      }
       return json({
         files: [
           {
@@ -416,7 +432,13 @@ export async function demoFetch(
             mimeType: 'image/jpeg',
             modifiedTime: '2026-09-01T12:00:00Z',
           },
-        ].filter(matches),
+        ]
+          .filter(matches)
+          .map((file) =>
+            options.get('drive') === 'edited'
+              ? { ...file, modifiedTime: new Date().toISOString() }
+              : file
+          ),
       });
     case '/api/drive/folders':
       return json({

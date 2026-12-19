@@ -99,6 +99,7 @@ function readIngredient(raw: Raw): Ingredient | null {
     line: toText(raw.line) || raw.name,
     grams: isAmount(raw.grams) ? raw.grams : null,
     food: readFoodMatch(raw.food),
+    ...(isText(raw.searchTerm) ? { searchTerm: raw.searchTerm } : {}),
   };
 }
 
@@ -111,6 +112,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (!isDateKey(raw.cookedOn)) return null;
   if (!isAmount(raw.portionsMade) || raw.portionsMade === 0) return null;
   const stepLinks = readStepLinks(raw.stepLinks);
+  const original = readOriginal(raw.original);
   return {
     id: raw.id,
     title: raw.title,
@@ -127,17 +129,20 @@ export function readRecipe(raw: unknown): Recipe | null {
     ...(isAmount(raw.made) ? { made: raw.made } : {}),
     ...(raw.starred === true ? { starred: true } : {}),
     ...(isText(raw.variationOf) ? { variationOf: raw.variationOf } : {}),
-    ...(readOriginal(raw.original) ?? {}),
+    ...(original ? { original } : {}),
     ...(raw.edited === true ? { edited: true } : {}),
     ...(raw.deleted === true ? { deleted: true } : {}),
     ...(isAmount(raw.updatedAt) ? { updatedAt: raw.updatedAt } : {}),
   };
 }
 
-function readOriginal(raw: unknown): { original: OriginalFile } | null {
+export function readOriginal(raw: unknown): OriginalFile | null {
   if (!isObject(raw) || !isText(raw.id) || !isText(raw.name)) return null;
   return {
-    original: { id: raw.id, name: raw.name, mimeType: toText(raw.mimeType) },
+    id: raw.id,
+    name: raw.name,
+    mimeType: toText(raw.mimeType),
+    ...(isText(raw.modifiedTime) ? { modifiedTime: raw.modifiedTime } : {}),
   };
 }
 
@@ -296,16 +301,21 @@ export function isAhead(merged: RecipeBook, remote: RecipeBook | null): boolean 
   );
 }
 
-/** Marks the items that differ from `before` as changed at `now`. */
+/**
+ * Marks the items that differ from `before` as changed at `now`, or just after
+ * their last change if that was this same moment, so a sync keeps the newer one.
+ */
 export function stampChanges(
   before: RecipeBook,
   after: RecipeBook,
   now: number
 ): RecipeBook {
   const stamp = <T extends Item>(previous: T[], next: T[]): T[] =>
-    next.map((item) =>
-      previous.includes(item) ? item : { ...item, updatedAt: now }
-    );
+    next.map((item) => {
+      if (previous.includes(item)) return item;
+      const last = previous.find((p) => p.id === item.id)?.updatedAt ?? 0;
+      return { ...item, updatedAt: Math.max(now, last + 1) };
+    });
   return {
     ...after,
     updatedAt: now,
