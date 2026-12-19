@@ -99,8 +99,9 @@
               const s = JSON.parse(raw);
               show(
                 'display',
-                `Page ${s.page + 1} of ${s.pages}, ${s.minutes} min, taps ${s.taps}, ` +
-                  `scrolled ${s.scrolled ? 'yes' : 'no'}, ${s.size}${s.problem ? `, ${s.problem}` : ''}`
+                `Page ${s.page + 1} of ${s.pages}, ${s.minutes} min, touches ${s.touches} (${s.lastHit}), ` +
+                  `taps ${s.taps}, scrolled ${s.scrolled ? 'yes' : 'no'}, media ${s.media}, ` +
+                  `touch screen ${s.touchScreen}, ${s.size}${s.problem ? `, ${s.problem}` : ''}`
               );
             });
             // A resumed display keeps its place

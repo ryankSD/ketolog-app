@@ -37,9 +37,12 @@
       #back { background: #284a57; color: #e4f0f2; }
       button:active { opacity: 0.7; }
       [hidden] { display: none !important; }
+      /* The display lays its own touch layer over the page, which takes every tap */
+      touch-controls, cast-media-player { display: none !important; }
     </style>
   </head>
   <body>
+    <cast-media-player></cast-media-player>
     <header>
       <p id="where">KetoLog cast test</p>
       <h1 id="title">Waiting for your phone…</h1>
@@ -65,6 +68,34 @@
       let problem = '';
       let context = null;
       let ready = false;
+      let touches = 0; // Every touch that reaches the page, on a button or not
+      let lastHit = 'nothing';
+      let media = 'none';
+
+      /**
+       * A Nest display only passes touches to a page while media is playing,
+       * and stops after 10 minutes. So the app icon "plays", unseen, and is
+       * started again every 9 minutes, as Home Assistant's receiver does.
+       */
+      let keepTouch;
+      function playForTouch() {
+        const { messages } = cast.framework;
+        const request = new messages.LoadRequestData();
+        request.requestId = 0;
+        request.autoplay = true;
+        request.media = new messages.MediaInformation();
+        request.media.contentId = `${location.origin}/icons/icon-512.png`;
+        request.media.contentType = 'image/png';
+        request.media.streamType = 'NONE';
+        request.media.metadata = new messages.GenericMediaMetadata();
+        request.media.metadata.title = recipe.title;
+        Promise.resolve(context.getPlayerManager().load(request)).catch((e) => {
+          problem = `Media: ${e?.message ?? JSON.stringify(e)}`;
+          report();
+        });
+        clearTimeout(keepTouch);
+        keepTouch = setTimeout(playForTouch, 9 * 60 * 1000);
+      }
 
       function report() {
         const minutes = Math.floor((Date.now() - started) / 60000);
@@ -74,13 +105,17 @@
           pages: recipe ? recipe.steps.length + 1 : 0,
           minutes,
           taps,
+          touches,
+          lastHit,
+          media,
+          touchScreen: context && ready ? Boolean(context.getDeviceCapabilities()?.touch_input_supported) : null,
           scrolled,
           size: `${innerWidth}×${innerHeight}`,
           problem,
         };
         $('check').textContent =
-          `On screen ${minutes} min · taps ${taps} · scrolled ${scrolled ? 'yes' : 'no'} · ` +
-          `phones connected ${phones} · ${state.size}${problem ? ` · ${problem}` : ''}`;
+          `Test 2 · ${minutes} min · touches ${touches} (${lastHit}) · taps ${taps} · ` +
+          `scrolled ${scrolled ? 'yes' : 'no'} · media ${media} · phones ${phones}${problem ? ` · ${problem}` : ''}`;
         if (phones > 0) context.sendCustomMessage(namespace, undefined, state);
       }
 
@@ -112,6 +147,11 @@
 
       $('next').addEventListener('click', () => { taps += 1; go(1); });
       $('back').addEventListener('click', () => { taps += 1; go(-1); });
+      document.addEventListener('pointerdown', ({ target }) => {
+        touches += 1;
+        lastHit = target.id || target.tagName.toLowerCase();
+        report();
+      }, true);
       $('main').addEventListener('touchmove', () => {
         if ($('main').scrollTop > 0) scrolled = true;
       }, { passive: true });
@@ -128,6 +168,7 @@
               recipe = data.recipe;
               page = 0;
               draw();
+              playForTouch();
             } else if (data.type === 'next') go(1);
             else if (data.type === 'back') go(-1);
             else report();
@@ -135,13 +176,18 @@
           context.addEventListener(system.EventType.READY, () => { ready = true; report(); });
           context.addEventListener(system.EventType.SENDER_CONNECTED, report);
           context.addEventListener(system.EventType.SENDER_DISCONNECTED, report);
+          context.getPlayerManager().addEventListener(
+            cast.framework.events.EventType.MEDIA_STATUS,
+            ({ mediaStatus }) => {
+              const state = String(mediaStatus?.playerState ?? 'none').toLowerCase();
+              if (state !== media) { media = state; report(); }
+            }
+          );
           context.start({
             // There is no video, so without this the display may close the page
             disableIdleTimeout: true,
-            skipPlayersLoad: true,
             statusText: 'KetoLog cast test',
             customNamespaces: { [namespace]: system.MessageType.JSON },
-            uiConfig: { touchScreenOptimizedApp: true },
           });
         } catch (e) {
           problem = String(e);
