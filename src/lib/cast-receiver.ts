@@ -69,6 +69,7 @@ function startGoogleReceiver(
   const context = CastReceiverContext.getInstance();
   let ready = false;
   let statusText = 'KetoLog';
+  let hasSpace = false;
   let renew: ReturnType<typeof setTimeout> | undefined;
 
   /**
@@ -95,6 +96,7 @@ function startGoogleReceiver(
 
   const setStatusText = (text: string) => {
     statusText = text;
+    hasSpace = false;
     if (ready) context.setApplicationState(text);
   };
 
@@ -109,9 +111,10 @@ function startGoogleReceiver(
     ready = true;
   });
   // Chrome on a phone that reconnected listens for messages again only once
-  // the display's state changes. The space makes it a change.
+  // the display's state changes. Adding or dropping a space is a change.
   context.addEventListener(system.EventType.SENDER_CONNECTED, () => {
-    if (ready) context.setApplicationState(`${statusText} `);
+    hasSpace = !hasSpace;
+    if (ready) context.setApplicationState(hasSpace ? `${statusText} ` : statusText);
     onMessage({ type: 'status' });
   });
   context.start({

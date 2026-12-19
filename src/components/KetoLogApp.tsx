@@ -127,7 +127,7 @@ export function KetoLogApp() {
           docState={pages.docState}
           folderName={preferences.recipesFolder?.name ?? 'your Google Drive'}
           casting={pages.base?.id === cast.castingId ? cast.controls : null}
-          onCast={cast.available ? (recipe) => void cast.cast(recipe) : undefined}
+          onCast={cast.available ? cast.cast : undefined}
           onBack={closeScreen}
           onOpenLinked={pages.openLinked}
           onSave={pages.save}

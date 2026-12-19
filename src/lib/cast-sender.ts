@@ -1,5 +1,5 @@
-import { CAST_APP_ID, CAST_NAMESPACE, type ToDisplay } from './cast-recipe';
-import { isDemoMode } from './demo/demo-mode';
+import { CAST_APP_ID, CAST_NAMESPACE, type ToDisplay } from './cast-recipe.ts';
+import { isDemoMode } from './demo/demo-mode.ts';
 
 /** What the list of displays led to */
 export type CastResult = 'connected' | 'closed' | 'failed';
@@ -61,25 +61,53 @@ const SCRIPT =
 /** Opening the list needs a recent tap, so this can't take long */
 const END_WAIT_MS = 2000;
 
-/** Never finishes where Google says nothing, such as in Firefox. */
+/**
+ * Fails when Google's code can't be reached, such as offline. Never finishes
+ * where it says nothing, such as in Firefox.
+ */
 function loadFramework(): Promise<SenderFramework | null> {
   const w = window as CastWindow;
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     w.__onGCastApiAvailable = (available) =>
       resolve((available && w.cast?.framework) || null);
     const script = document.createElement('script');
     script.src = SCRIPT;
-    script.onerror = () => resolve(null);
+    script.onerror = () => reject(new Error('Casting didn’t load.'));
     document.head.append(script);
   });
 }
 
-function startGoogleSender(
+/** Exported for its tests. */
+export function startGoogleSender(
   { CastContext, CastContextEventType, SessionState }: SenderFramework,
   events: CastEvents
 ): CastSender {
   const context = CastContext.getInstance();
+  /** The session whose messages are listened to */
+  let attached: Session | null = null;
+  /**
+   * Ended here. Chrome can lose a session without saying so, and Google's code
+   * then keeps it as the current one, so it has to be remembered as over.
+   */
+  let over: Session | null = null;
   let onEnded: (() => void) | null = null;
+
+  const getSession = () => {
+    const session = context.getCurrentSession();
+    return session === over ? null : session;
+  };
+
+  /**
+   * Runs for each new session exactly once. Google's code says nothing when a
+   * session replaces one that never ended, so asking for one has to check too.
+   */
+  const attach = () => {
+    const session = getSession();
+    if (!session || session === attached) return;
+    attached = session;
+    session.addMessageListener(CAST_NAMESPACE, (_, raw) => events.onMessage(raw));
+    events.onConnect();
+  };
 
   context.addEventListener(
     CastContextEventType.SESSION_STATE_CHANGED,
@@ -88,11 +116,9 @@ function startGoogleSender(
         sessionState === SessionState.SESSION_STARTED ||
         sessionState === SessionState.SESSION_RESUMED
       ) {
-        context
-          .getCurrentSession()
-          ?.addMessageListener(CAST_NAMESPACE, (_, raw) => events.onMessage(raw));
-        events.onConnect();
+        attach();
       } else if (sessionState === SessionState.SESSION_ENDED) {
+        attached = null;
         events.onEnd();
         onEnded?.();
       }
@@ -106,34 +132,47 @@ function startGoogleSender(
 
   return {
     getDevice: () => {
-      const session = context.getCurrentSession();
+      const session = getSession();
       return session && (session.getCastDevice().friendlyName || 'your display');
     },
     request: async () => {
       try {
         await context.requestSession();
-        return 'connected';
       } catch (code) {
         return code === 'cancel' ? 'closed' : 'failed';
       }
+      attach();
+      return 'connected';
     },
     send: (message) => {
-      // A lost message shows up as a missing answer, which the app checks for
-      context
-        .getCurrentSession()
-        ?.sendMessage(CAST_NAMESPACE, message)
-        .catch(() => undefined);
+      // A lost message shows up as a missing answer, which the app checks for.
+      // A closed connection throws instead of rejecting.
+      try {
+        getSession()
+          ?.sendMessage(CAST_NAMESPACE, message)
+          .catch(() => undefined);
+      } catch (e) {
+        console.warn('The display is out of reach:', e);
+      }
     },
     end: () =>
       new Promise((resolve) => {
-        if (!context.getCurrentSession()) return resolve();
-        const timer = setTimeout(resolve, END_WAIT_MS);
-        onEnded = () => {
+        const session = getSession();
+        if (!session) return resolve();
+        const finish = () => {
           clearTimeout(timer);
           onEnded = null;
           resolve();
         };
-        context.endCurrentSession(true);
+        const timer = setTimeout(finish, END_WAIT_MS);
+        onEnded = finish;
+        over = session;
+        try {
+          context.endCurrentSession(true);
+        } catch (e) {
+          console.warn('The display is out of reach:', e);
+          finish();
+        }
       }),
   };
 }

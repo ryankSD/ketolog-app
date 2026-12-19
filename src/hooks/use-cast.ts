@@ -10,6 +10,8 @@ import type { ShowToast } from './use-toast';
 
 /** Nobody closes the list this fast, so it never really opened */
 const TOO_QUICK_MS = 700;
+/** How often a recipe is sent again when the display shows something else */
+const MAX_RESENDS = 3;
 
 interface Casting {
   device: string;
@@ -56,11 +58,14 @@ export function useCast(
 
   /** Sent, but the display hasn't said it shows it yet */
   const wanted = useRef<string | null>(null);
+  const resends = useRef(0);
   /** Stopped here, so casting it again starts from the ingredients */
   const startOver = useRef<string | null>(null);
   /** What the display has, to send it again only when the recipe changes */
   const lastSent = useRef<string | null>(null);
   const reconnecting = useRef(false);
+  /** The list of displays is open, or about to be */
+  const busy = useRef(false);
   const ending = useRef<Promise<void>>(Promise.resolve());
 
   /** The recipe last sent to be matched, so a failure isn't repeated unasked */
@@ -70,8 +75,12 @@ export function useCast(
   const [check] = useState(() =>
     createCheck({
       ask: () => sender.current?.send({ type: 'status' }),
-      onChange: (link) =>
-        setCasting((c) => (c && c.link !== link ? { ...c, link } : c)),
+      onChange: (link) => {
+        // What was sent may not have arrived, so it is sent again once the
+        // display answers
+        if (link !== 'live') lastSent.current = null;
+        setCasting((c) => (c && c.link !== link ? { ...c, link } : c));
+      },
     })
   );
 
@@ -81,7 +90,6 @@ export function useCast(
       lastSent.current = JSON.stringify(castRecipe);
       wanted.current = recipe.id;
       const fresh = startOver.current === recipe.id;
-      startOver.current = null;
       sender.current?.send({ type: 'show', recipe: castRecipe, fresh });
       setCasting((c) =>
         c && c.recipeId !== recipe.id
@@ -102,6 +110,7 @@ export function useCast(
   const clear = useCallback(() => {
     check.stop();
     wanted.current = null;
+    resends.current = 0;
     lastSent.current = null;
     setCasting(null);
   }, [check]);
@@ -131,17 +140,29 @@ export function useCast(
         if (!status) return;
         check.answered();
         const { recipeId, page, steps } = status;
-        if (recipeId === wanted.current) wanted.current = null;
-        // The display had started over before the recipe reached it
-        else if (recipeId === null && sendWanted()) return;
-        // An answer about the last recipe, sent before this one arrived
-        else if (wanted.current) return;
+        // It answered before the recipe arrived, or the recipe got lost. A
+        // recipe that starts over has arrived only once its first page shows.
+        const arrived =
+          recipeId === wanted.current && (recipeId !== startOver.current || page === 0);
+        if (wanted.current && !arrived && resends.current < MAX_RESENDS) {
+          resends.current++;
+          if (sendWanted()) return;
+        }
+        wanted.current = null;
+        resends.current = 0;
+        if (recipeId === startOver.current) startOver.current = null;
         setCasting((c) => c && { ...c, recipeId, page, steps });
       },
-    }).then((loaded) => {
-      sender.current = loaded;
-      setAvailable(loaded !== null);
-    });
+    }).then(
+      (loaded) => {
+        sender.current = loaded;
+        setAvailable(loaded !== null);
+      },
+      () => {
+        // Offline, so the next recipe opened tries again
+        loading.current = false;
+      }
+    );
   }, [check, clear, isRecipeOpen, sendWanted]);
 
   // The connection can be lost while the phone is locked
@@ -180,18 +201,31 @@ export function useCast(
 
   const reconnect = useCallback(
     async (recipe: Recipe) => {
-      if (reconnecting.current) return;
       reconnecting.current = true;
       check.stop();
       setCasting((c) => c && { ...c, link: 'checking' });
-      await sender.current?.end();
-      await connect(recipe);
-      reconnecting.current = false;
+      try {
+        await sender.current?.end();
+        await connect(recipe);
+      } finally {
+        reconnecting.current = false;
+      }
     },
     [check, connect]
   );
 
-  const cast = useCallback(
+  /** A second tap would fail, and that failure would undo the first one */
+  const oneAtATime = useCallback(async (task: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      await task();
+    } finally {
+      busy.current = false;
+    }
+  }, []);
+
+  const castNow = useCallback(
     async (recipe: Recipe) => {
       setFailedKey(null);
       triedKey.current = null;
@@ -275,10 +309,15 @@ export function useCast(
           back: () => move('back'),
           next: () => move('next'),
           stop,
-          reconnect: () => void reconnect(recipe),
+          reconnect: () => void oneAtATime(() => reconnect(recipe)),
           retryMatching: () => void match(recipe),
         }
       : null;
 
-  return { available, cast, castingId: recipe?.id ?? null, controls };
+  return {
+    available,
+    cast: (target: Recipe) => void oneAtATime(() => castNow(target)),
+    castingId: recipe?.id ?? null,
+    controls,
+  };
 }
