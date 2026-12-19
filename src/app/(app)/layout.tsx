@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Albert_Sans } from 'next/font/google';
 import { STATUS_BAR_COLORS, THEME_SCRIPT } from '@/lib/theme';
-import './globals.css';
+import '../globals.css';
 
 const albertSans = Albert_Sans({
   subsets: ['latin'],

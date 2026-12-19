@@ -624,21 +624,6 @@ export function SettingsModal({
               )}
             </Section>
 
-            {/* Temporary: remove with public/cast-test once casting is decided */}
-            <Section title="Cast test">
-              <p className="mt-1 text-note text-ink-muted">
-                Sends a made-up recipe to a Nest display. Nothing is saved.
-              </p>
-              <ButtonLink
-                href="/cast-test/phone.html"
-                variant="secondary"
-                size="sm"
-                className="mt-2.5 w-full"
-              >
-                Open the cast test
-              </ButtonLink>
-            </Section>
-
             {(authenticated || authConfigured) && (
               <Section title="Google Health">
                 {authenticated ? (

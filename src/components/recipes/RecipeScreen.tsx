@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowLeft, Check, Printer, Share2 } from 'lucide-react';
+import { ArrowLeft, Cast, Check, Printer, Share2 } from 'lucide-react';
+import type { CastControls } from '@/hooks/use-cast';
 import { useDockHeight } from '@/hooks/use-dock-height';
 import type { RecipeChat as RecipeChatState } from '@/hooks/use-recipe-chat';
 import type { DocState, SaveHow } from '@/hooks/use-recipes';
@@ -10,6 +11,7 @@ import type { Recipe } from '@/lib/recipe-types';
 import { TopBar } from '../TopBar';
 import { Button, IconButton } from '../ui/button';
 import { ConfirmSheet } from '../ui/confirm-sheet';
+import { CastBar } from './CastBar';
 import { IngredientList } from './IngredientList';
 import { IngredientSheet } from './IngredientSheet';
 import { RecipeChat } from './RecipeChat';
@@ -26,6 +28,10 @@ interface RecipeScreenProps {
   linked: Array<{ label: string; recipe: Recipe }>;
   docState: DocState | null;
   folderName: string;
+  /** Set while this recipe is on the kitchen display */
+  casting: CastControls | null;
+  /** Undefined where casting isn't possible */
+  onCast?: (recipe: Recipe) => void;
   onBack: () => void;
   onOpenLinked: (recipe: Recipe) => void;
   onSave: (how: SaveHow, thenLog: boolean) => void;
@@ -77,6 +83,8 @@ export function RecipeScreen({
   linked,
   docState,
   folderName,
+  casting,
+  onCast,
   onBack,
   onOpenLinked,
   onSave,
@@ -112,6 +120,11 @@ export function RecipeScreen({
             base &&
             !unsaved && (
               <>
+                {onCast && !casting && (
+                  <IconButton aria-label="Cast to a display" onClick={() => onCast(base)}>
+                    <Cast />
+                  </IconButton>
+                )}
                 <IconButton aria-label="Print" onClick={() => onPrint(base)}>
                   <Printer />
                 </IconButton>
@@ -216,6 +229,7 @@ export function RecipeScreen({
           ref={dockRef}
           className="fixed inset-x-0 bottom-0 z-5 border-t border-edge bg-canvas pb-[calc(10px+var(--safe-b))] pt-2.5 shadow-dock"
         >
+          {casting && <CastBar controls={casting} />}
           <RecipeChat
             chat={chat}
             onLabelPhoto={(id, labelPhoto) => setSheet({ kind: 'ingredient', id, labelPhoto })}

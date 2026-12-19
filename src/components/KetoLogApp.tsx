@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ArrowLeft, Settings2 } from 'lucide-react';
+import { useCast } from '@/hooks/use-cast';
 import { useChatBox } from '@/hooks/use-chat-box';
 import { useDockHeight } from '@/hooks/use-dock-height';
 import { useKetoLog } from '@/hooks/use-ketolog';
@@ -39,6 +40,7 @@ export function KetoLogApp() {
   const { view, openScreen, closeScreen } = useView();
   const { theme, changeTheme } = useTheme();
   const pages = useRecipePages(app, { view, openScreen });
+  const cast = useCast(app.recipeBook, recipes.book.recipes, view === 'recipe', app.showToast);
   const chatBox = useChatBox(composer, recipeChat, () => openScreen('recipe'));
   const recipesDockRef = useDockHeight();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -124,6 +126,8 @@ export function KetoLogApp() {
           linked={pages.linked}
           docState={pages.docState}
           folderName={preferences.recipesFolder?.name ?? 'your Google Drive'}
+          casting={pages.base?.id === cast.castingId ? cast.controls : null}
+          onCast={cast.available ? (recipe) => void cast.cast(recipe) : undefined}
           onBack={closeScreen}
           onOpenLinked={pages.openLinked}
           onSave={pages.save}

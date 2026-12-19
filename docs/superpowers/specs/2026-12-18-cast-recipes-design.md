@@ -1,6 +1,6 @@
 # Cast a recipe to a Nest display
 
-Status: revised 2026-12-19 with the owner's feedback from the test. Waiting for approval.
+Status: revised 2026-12-19 with the owner's feedback from the test. Approved 2026-12-19.
 
 ## Why
 
