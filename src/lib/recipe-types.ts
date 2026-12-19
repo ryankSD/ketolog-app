@@ -39,6 +39,21 @@ export interface RecipeStep {
   text: string;
 }
 
+/** An ingredient as one step uses it */
+export interface StepUse {
+  ingredientId: string;
+  /** Only when the step uses part of it, such as "half the butter" */
+  amount?: string;
+}
+
+/** Which ingredients each step uses, for showing one step at a time */
+export interface StepLinks {
+  /** The steps and ingredients they were worked out for */
+  key: string;
+  /** One list per step, in order */
+  uses: StepUse[][];
+}
+
 /** A file in the owner's Drive that a recipe was brought in from */
 export interface OriginalFile {
   id: string;
@@ -54,6 +69,7 @@ export interface Recipe {
   totalMinutes?: number;
   ingredients: Ingredient[];
   steps: RecipeStep[];
+  stepLinks?: StepLinks;
   /** Local YYYY-MM-DD it was last made, or saved if never made */
   cookedOn: string;
   /** The Google Doc KetoLog saved it as */

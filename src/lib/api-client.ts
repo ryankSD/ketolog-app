@@ -6,6 +6,7 @@ import type {
   OriginalFile,
   Recipe,
   RecipeBook,
+  StepUse,
 } from './recipe-types';
 import type {
   AppBackupPayload,
@@ -284,6 +285,16 @@ export function sendRecipeMessage(body: RecipeMessageRequest) {
     '/api/recipes/chat',
     (data) => data as unknown as ChatReply,
     body
+  );
+}
+
+/** Asks which ingredients each step uses: one list per step. */
+export function linkSteps(recipe: Recipe) {
+  return request(
+    'POST',
+    '/api/recipes/steps',
+    (data) => readArray<StepUse[]>(data.uses),
+    { recipe }
   );
 }
 

@@ -511,6 +511,7 @@ export function useRecipes(
       const content = {
         title: draftRecipe.title,
         portionsMade: draftRecipe.portionsMade,
+        ...(draftRecipe.totalMinutes ? { totalMinutes: draftRecipe.totalMinutes } : {}),
         ingredients: draftRecipe.ingredients,
         steps: draftRecipe.steps,
       };

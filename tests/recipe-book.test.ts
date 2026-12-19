@@ -243,3 +243,10 @@ test('undo of a field the change added takes it away', () => {
   const after = { ...book, recipes: [{ ...recipe, starred: true }] };
   assert.equal(revertChanges(after, before, after).recipes[0].starred, undefined);
 });
+
+test('which ingredients each step uses is kept', () => {
+  const stepLinks = { key: 'k', uses: [[{ ingredientId: 'i1', amount: 'half the beef' }]] };
+  const read = sanitizeRecipeBook({ ...book, recipes: [{ ...recipe, stepLinks }] });
+  assert.deepEqual(read.recipes[0].stepLinks, stepLinks);
+  assert.equal('stepLinks' in sanitizeRecipeBook(book).recipes[0], false);
+});

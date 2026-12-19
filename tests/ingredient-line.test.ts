@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  formatForScale,
   formatIngredient,
   formatWeight,
   groupBySection,
@@ -64,4 +65,19 @@ test('ounces written in a line are read and replaced', () => {
   assert.equal(readOunces('1½ oz cheese'), null);
   assert.equal(replaceOunces('9 oz flank steak', 12), '12 oz flank steak');
   assert.equal(replaceOunces('1 medium onion', 5), '1 medium onion');
+});
+
+test('for a kitchen scale, spoons, cups and pounds get ounces too', () => {
+  assert.equal(formatForScale('4 chicken thighs', 340), '4 chicken thighs (12 oz)');
+  assert.equal(formatForScale('¼ cup heavy cream', 60), '¼ cup heavy cream (2.1 oz)');
+  assert.equal(formatForScale('1 tbsp butter', 14), '1 tbsp butter (0.5 oz)');
+  assert.equal(formatForScale('1½ lb ground turkey', 680), '1½ lb ground turkey (24 oz)');
+  assert.equal(formatForScale('8 fl oz broth', 240), '8 fl oz broth (8.5 oz)');
+});
+
+test('for a kitchen scale, ounces aren’t said twice and unknown weights aren’t guessed', () => {
+  assert.equal(formatForScale('9 oz flank steak', 255), '9 oz flank steak');
+  assert.equal(formatForScale('1 (14.5-ounce) can tomatoes', 411), '1 (14.5-ounce) can tomatoes');
+  assert.equal(formatForScale('1 packet noodles', null), '1 packet noodles');
+  assert.equal(formatForScale('Pinch of salt', 0.4), 'Pinch of salt');
 });

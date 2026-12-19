@@ -5,11 +5,12 @@ import {
   answerDemoChat,
   DEMO_LABEL,
   findDemoLabel,
+  linkDemoSteps,
   makeDemoRecipeBook,
   searchDemoFoods,
 } from './demo-recipes';
 import { mergeBooks } from '../recipe-book';
-import type { RecipeBook } from '../recipe-types';
+import type { Recipe, RecipeBook } from '../recipe-types';
 import type {
   DayNutritionTotals,
   ParseFoodRequest,
@@ -34,6 +35,7 @@ import {
  * - `&auth=out|expired` for the sign-in states
  * - `&fail=load|save` to make the food log fail
  * - `&fail=recipes` to make saving recipes to Drive fail
+ * - `&fail=steps` to make matching ingredients to steps fail
  */
 const options = new URLSearchParams(
   typeof window === 'undefined' ? '' : window.location.search
@@ -364,6 +366,10 @@ export async function demoFetch(
       return recipes(method, body);
     case '/api/recipes/chat':
       return json(answerDemoChat(body as RecipeMessageRequest));
+    case '/api/recipes/steps':
+      return options.get('fail') === 'steps'
+        ? json({ error: 'Sample error: Gemini didn’t answer.' }, 502)
+        : json({ uses: linkDemoSteps((body as { recipe: Recipe }).recipe) });
     case '/api/recipes/label':
       return method === 'POST'
         ? json({ label: DEMO_LABEL })

@@ -1,7 +1,7 @@
 import { rankFoods } from '../food-search';
 import type { LabelValues } from '../label';
 import type { ChatReply, DraftIngredient } from '../recipe-draft';
-import type { FoodMatch, Recipe, RecipeBook } from '../recipe-types';
+import type { FoodMatch, Recipe, RecipeBook, StepUse } from '../recipe-types';
 
 /** Invented values, not USDA's. */
 function food(
@@ -219,6 +219,22 @@ export function findDemoLabel(name: string): FoodMatch | null {
     brand: 'Sample Brand',
     sourceUrl: 'https://example.com/sample-label',
   };
+}
+
+/** Stands in for Gemini: matches words, and gives "the rest" what is left. */
+export function linkDemoSteps({ ingredients, steps }: Recipe): StepUse[][] {
+  const used = new Set<string>();
+  return steps.map(({ title, text }) => {
+    const said = `${title} ${text}`.toLowerCase();
+    const takesRest = /everything else|the rest/.test(said);
+    const mine = ingredients.filter(
+      ({ id, name }) =>
+        (takesRest && !used.has(id)) ||
+        name.toLowerCase().split(' ').some((word) => said.includes(word))
+    );
+    mine.forEach(({ id }) => used.add(id));
+    return mine.map(({ id }) => ({ ingredientId: id }));
+  });
 }
 
 const item = (

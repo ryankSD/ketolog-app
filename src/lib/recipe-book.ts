@@ -9,6 +9,7 @@ import type {
   RecipeBook,
   RecipeStep,
 } from './recipe-types';
+import { readStepLinks } from './step-links.ts';
 import type { MealType } from './types';
 
 export const EMPTY_BOOK: RecipeBook = {
@@ -20,7 +21,7 @@ export const EMPTY_BOOK: RecipeBook = {
   foodMatches: {},
 };
 
-// Listed here so this file has no runtime imports and Node can test it
+// Listed here so Node can test this file without the app's types.ts
 const MEALS: readonly MealType[] = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'];
 
 type Raw = Record<string, unknown>;
@@ -109,6 +110,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (!isObject(raw) || !isText(raw.id) || !isText(raw.title)) return null;
   if (!isDateKey(raw.cookedOn)) return null;
   if (!isAmount(raw.portionsMade) || raw.portionsMade === 0) return null;
+  const stepLinks = readStepLinks(raw.stepLinks);
   return {
     id: raw.id,
     title: raw.title,
@@ -116,6 +118,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     ...(isAmount(raw.totalMinutes) && raw.totalMinutes > 0 ? { totalMinutes: raw.totalMinutes } : {}),
     ingredients: readList(raw.ingredients, readIngredient),
     steps: readList(raw.steps, readStep),
+    ...(stepLinks ? { stepLinks } : {}),
     cookedOn: raw.cookedOn,
     ...(isText(raw.driveFileId) ? { driveFileId: raw.driveFileId } : {}),
     ...(isText(raw.docModifiedTime)

@@ -30,6 +30,24 @@ export function formatIngredient(line: string, grams: number | null): string {
   return `${line} (${formatWeight(grams)})`;
 }
 
+/** Ounces of weight, not fluid ounces */
+const HAS_OUNCES = /(?<!fl\.?\s*|fluid\s+)(?<![a-z])(oz|ounces?)(?![a-z])/i;
+
+/**
+ * "1 tbsp butter (0.5 oz)", for weighing. Unlike formatIngredient, spoons,
+ * cups and pounds get their weight in ounces too.
+ */
+export function formatForScale(line: string, grams: number | null): string {
+  if (
+    grams === null ||
+    gramsToOunces(grams) < MIN_OUNCES ||
+    HAS_OUNCES.test(line)
+  ) {
+    return line;
+  }
+  return `${line} (${formatWeight(grams)})`;
+}
+
 /** A weight such as "9 oz", but not "1½ oz", which can't be read as a number */
 const OUNCES = /(?<![\d.½¼¾⅓⅔])(\d+(?:\.\d+)?)(?=\s*(?:oz|ounces?)(?![a-z]))/i;
 
