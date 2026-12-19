@@ -14,6 +14,7 @@ import {
   getRecipeTotals,
 } from '@/lib/recipe-math';
 import type { Recipe } from '@/lib/recipe-types';
+import { requireSignIn } from '@/lib/require-sign-in';
 import {
   clearDriveSessionCookie,
   getDriveSessionFromCookies,
@@ -223,6 +224,9 @@ async function readDriveFile(
 }
 
 export async function POST(request: NextRequest) {
+  const refusal = await requireSignIn();
+  if (refusal) return refusal;
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(

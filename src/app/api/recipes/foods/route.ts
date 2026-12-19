@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireSignIn } from '@/lib/require-sign-in';
 import { searchFoods, UsdaError } from '@/lib/usda';
 
 export async function GET(request: NextRequest) {
+  const refusal = await requireSignIn();
+  if (refusal) return refusal;
+
   const query = (request.nextUrl.searchParams.get('q') ?? '')
     .trim()
     .slice(0, 100);

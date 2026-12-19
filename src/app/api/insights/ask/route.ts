@@ -1,5 +1,6 @@
 import { GoogleGenAI, Type, type Schema } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
+import { requireSignIn } from '@/lib/require-sign-in';
 import type {
   DailySummaryRow,
   DailyTargets,
@@ -32,6 +33,9 @@ interface AskRequestBody {
 }
 
 export async function POST(request: NextRequest) {
+  const refusal = await requireSignIn();
+  if (refusal) return refusal;
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(

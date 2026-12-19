@@ -13,6 +13,7 @@ import {
 } from '@/lib/google-oauth';
 import { sanitizeParsedFoodItem } from '@/lib/nutrition';
 import { hasRecipeCue, shouldSearchDrive } from '@/lib/recipe-lookup';
+import { requireSignIn } from '@/lib/require-sign-in';
 import {
   clearDriveSessionCookie,
   getDriveSessionFromCookies,
@@ -287,6 +288,9 @@ async function selectMatchingDriveRecipes(
 }
 
 export async function POST(request: NextRequest) {
+  const refusal = await requireSignIn();
+  if (refusal) return refusal;
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(

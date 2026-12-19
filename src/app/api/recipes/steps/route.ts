@@ -1,6 +1,7 @@
 import { GoogleGenAI, ThinkingLevel, Type, type Schema } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 import { readRecipe } from '@/lib/recipe-book';
+import { requireSignIn } from '@/lib/require-sign-in';
 import { readStepUses } from '@/lib/step-links';
 
 export const maxDuration = 60;
@@ -47,6 +48,9 @@ const SYSTEM_INSTRUCTION = `You match a recipe's ingredients to its steps, for a
 
 /** Works out which ingredients each step uses. Changes nothing in the recipe. */
 export async function POST(request: NextRequest) {
+  const refusal = await requireSignIn();
+  if (refusal) return refusal;
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(

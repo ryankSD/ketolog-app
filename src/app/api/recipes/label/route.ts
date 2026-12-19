@@ -6,6 +6,7 @@ import {
   readLabelValues,
   UNNAMED_LABEL,
 } from '@/lib/label';
+import { requireSignIn } from '@/lib/require-sign-in';
 
 export const maxDuration = 60;
 
@@ -68,6 +69,9 @@ async function followRedirect(link: string): Promise<string> {
 
 /** Finds a packaged food's label on the web. `food` is null if there is none. */
 export async function GET(request: NextRequest) {
+  const refusal = await requireSignIn();
+  if (refusal) return refusal;
+
   const name = (request.nextUrl.searchParams.get('q') ?? '')
     .trim()
     .slice(0, 100);
@@ -115,6 +119,9 @@ export async function GET(request: NextRequest) {
 
 /** Reads a photographed label. `label` is null if it can't be read. */
 export async function POST(request: NextRequest) {
+  const refusal = await requireSignIn();
+  if (refusal) return refusal;
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
